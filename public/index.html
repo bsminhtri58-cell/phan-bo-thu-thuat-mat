@@ -94,6 +94,7 @@ button.x{background:none;border:0;color:var(--mute);min-height:36px;padding:4px 
 .rc[data-k=r209],.room.k-r209{--rc:light-dark(#0f7d6e,#4fd1bd)}.rc[data-k=r14],.room.k-r14{--rc:light-dark(#6b3fb5,#b794f6)}.rc[data-k=rdv],.room.k-rdv{--rc:light-dark(#b35a00,#f6ad55)}
 .rc[data-k]{border-top:5px solid var(--rc);background:color-mix(in srgb,var(--rc) 7%,transparent)}.rc[data-k]>.ok:first-child{color:var(--rc);font-weight:700}.rc[data-k] .rd{color:var(--rc)}
 .room[class*=k-]{border-top-color:var(--rc);color:var(--rc);background:color-mix(in srgb,var(--rc) 16%,transparent)}
+.rc.alert{outline:3px solid var(--red);outline-offset:-1px}.qa{margin:6px 0}.qa b{color:var(--red)}
 .rgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:10px}.rc{border:1px solid var(--line);border-radius:10px;padding:10px 12px}.rd{font-size:18px;font-weight:800;margin:2px 0 4px}.hist{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}.rc select{min-width:0}
 @media(max-width:820px){.rgrid{grid-template-columns:minmax(0,1fr)}}
 .blk.clash{outline:2px solid var(--red);outline-offset:1px;animation:pulse 1.6s ease-in-out infinite}
@@ -185,6 +186,7 @@ body.locked .tabs{display:none}
 <main>
 <!-- ============ 1. QUÉT ============ -->
 <section class="band" id="v-quet"><div class="wrap">
+ <div class="card" id="qalert" role="alert" hidden style="border:2px solid var(--red);margin-bottom:18px"></div>
  <div class="card" style="margin-bottom:18px"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Bác sĩ đang khám</h2><span class="ok">Đang ngồi phòng khám thì không được xếp chụp, laser. Ra trực chỉ được ngồi Phòng khám dịch vụ.</span></div><div class="rgrid" id="rooms"></div></div>
  <div class="two">
   <div class="card">
@@ -453,6 +455,9 @@ const offInts=id=>offH(id).map(([h])=>halfInt(h));
 const dStart=d=>toM(av(d.id).start||S().am[0])??360,dEnd=d=>toM(av(d.id).end||S().pm[1])??1020;
 const free=d=>!!d&&d.on&&!isOff(d.id)&&!av(d.id).now;
 function halfTxt(id,h,date=cur){const k=code(id,date,h);return k.c?cName(k.c):'Chưa chấm'}
+/* Bác sĩ đang bận lúc t (đi mổ, báo bận): {why,from,to} hoặc null */
+function busyNow(id,t){const A=av(id);if(A.now&&(toM(A.nowFrom)??0)<=t)return{why:A.nowWhy||'Đang bận',from:A.nowFrom||''};
+ const b=(A.busy||[]).find(x=>toM(x.s)<=t&&t<toM(x.e));return b?{why:b.why||'Bận',from:b.s,to:b.e}:null}
 function why(d){
  const o=offH(d.id);
  if(o.length===2){const a=halfTxt(d.id,'s'),b=halfTxt(d.id,'c');return a===b?a:'Nghỉ cả ngày'}
@@ -682,7 +687,9 @@ function rRooms(){
   const opts='<option value="">Chọn bác sĩ…</option>'+CFG.docs.filter(x=>x.on).map(x=>{const why=canRoom(x.id,k,tNow),q=quota(x),other=ROOMS.find(([k2])=>k2!==k&&occ(k2,tNow)===x.id);return`<option value="${esc(x.id)}" ${why||other||x.id===cd?'disabled':''}>${esc(`${x.code?x.code+' · ':''}${x.name} · ${cnt(x.id)}/${q.n} ca${why?' · '+why.toLowerCase():''}${other?' · đang ở '+other[1]:''}`)}</option>`}).join('');
   const q=d?quota(d):null,c=d?cnt(d.id):0;
   const bad=spans(k).flatMap(x=>HALF.filter(([h])=>{const a=toM(h==='s'?S().am[0]:S().pm[0]),b=toM(h==='s'?S().am[1]:S().pm[1]);return x.f<b&&x.t>a&&canRoom(x.d,k,a)}).map(([h,hn])=>`${D(x.d)?.name||''} ${cName(code(x.d,cur,h).c).toLowerCase()} buổi ${hn}: cần đổi người từ ${h==='s'?S().am[0]:S().pm[0]}`));
-  return`<div class="rc" data-k="${k}"><div class="ok">${esc(n)}</div>
+  const bz=d&&cur===today()?busyNow(d.id,nowM()):null;
+  if(bz)bad.unshift(`${d.name} báo «${bz.why}» từ ${bz.from}${bz.to?' đến '+bz.to:''} nhưng đang ngồi phòng này: chọn bác sĩ khác hoặc bấm «Ra khỏi phòng»`);
+  return`<div class="rc ${bz?'alert':''}" data-k="${k}"><div class="ok">${esc(n)}</div>
   ${d?`<div class="rd">${esc(d.name)}</div><div class="row" style="align-items:center;gap:6px"><label style="display:flex;align-items:center;gap:6px;color:var(--ink)">Đã khám<input type="number" min="0" class="num" data-cnt="${esc(d.id)}" value="${c}" style="width:80px;min-height:38px;padding:4px 6px"></label><span class="${c>=q.n?'warn':'ok'}">/ ${q.n} ca (${esc(q.t)})${c>=q.n?' · hết lượt':''}</span></div>`:'<div class="rd ok">Chưa có bác sĩ</div>'}${bad.map(t=>`<div class="warn">${esc(t)}</div>`).join('')}
   <div class="row" style="margin-top:8px"><select data-sel style="flex:1 1 170px" aria-label="Bác sĩ vào ${esc(n)}">${opts}</select><input type="time" data-from value="${toT(tNow)}" style="width:110px" aria-label="Từ giờ"><button data-a="swap">${d?'Đổi':'Chọn'}</button></div>
   <div class="hist">${sp.map((x,i)=>`<span class="chip">${esc(x.f)} ${esc(x.d?(D(x.d)?.name||'?'):'trống')}${i===sp.length-1?'<button class="x" data-a="undo" aria-label="Bỏ lần đổi này" style="min-height:24px;padding:0 4px">✕</button>':''}</span>`).join('')}${d?'<button class="x" data-a="leave">Ra khỏi phòng</button>':''}</div></div>`}).join('');
@@ -696,7 +703,21 @@ $('#rooms').onclick=e=>{const b=e.target.closest('button[data-a]');if(!b)return;
  if(b.dataset.a==='leave'){const f=box.querySelector('[data-from]').value||toT(nowM());saveRoom(R=>{R.seg[k]=[...(R.seg[k]||[]).filter(x=>x.f!==f),{d:'',f}].sort(byF)});toast('Phòng trống từ '+f)}
 };
 $('#rooms').onchange=e=>{const id=e.target.dataset.cnt;if(!id)return;const v=Math.max(0,+e.target.value||0);saveRoom(R=>{R.cnt={...(R.cnt||{}),[id]:v}})};
-function rQuet(){rRooms();rDocSel();const iss=check();rStats(iss);rTimeline(iss);rTable(iss)}
+function rQuet(){rRooms();rDocSel();const iss=check();rStats(iss);rTimeline(iss);rTable(iss);rAlert()}
+let seenAl=null;
+function rAlert(){const box=$('#qalert');if(cur!==today()){box.hidden=true;return}
+ const t=nowM(),out=[],keys=[];let nl=0;
+ for(const d of CFG.docs.filter(x=>x.on)){const bz=busyNow(d.id,t);if(!bz)continue;
+  const room=ROOMS.find(([k])=>occ(k,t)===d.id);
+  const left=ROWS.filter(e=>e.doc===d.id&&toM(e.start)!=null&&toM(e.start)+(+e.dur||0)>t&&!e.fix);
+  if(!room&&!left.length)continue;nl+=left.length;keys.push(d.id+'|'+bz.from+'|'+(room?room[0]:''));
+  out.push(`<p class="qa"><b>${esc(d.name)}</b> báo «${esc(bz.why)}» từ ${esc(bz.from)}${bz.to?' đến '+esc(bz.to):''}.${room?` Đang ngồi <b>${esc(room[1])}</b>: cần đổi người ngồi phòng.`:''}${left.length?` Còn <b>${left.length} ca</b> chưa làm giao cho bác sĩ này.`:''}</p>`)}
+ box.hidden=!out.length;
+ box.innerHTML=out.length?`<h2 style="margin:0 0 4px;color:var(--red)">Cần xử lý ngay</h2>${out.join('')}<div class="row" style="margin-top:8px">${nl?'<button class="pri" data-a="qre">Xếp lại ca chưa làm</button>':''}<button data-a="qgo">Xem phòng khám</button></div>`:'';
+ const fresh=keys.filter(k=>seenAl&&!seenAl.has(k));
+ if(fresh.length){toast('Có bác sĩ vừa báo bận: xem khung đỏ ở đầu trang');try{const a=new AudioContext(),o=a.createOscillator(),g=a.createGain();o.frequency.value=880;g.gain.value=.08;o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+.35)}catch(_){}}
+ seenAl=new Set(keys);document.title=(out.length?'⚠ ':'')+document.title.replace(/^⚠ /,'')}
+$('#qalert').onclick=e=>{const b=e.target.closest('button[data-a]');if(!b)return;if(b.dataset.a==='qre')$('#auto').click();if(b.dataset.a==='qgo')$('#rooms').scrollIntoView({behavior:'smooth',block:'center'})};
 $('#tbl').onchange=e=>{
  const tr=e.target.closest('tr');if(!tr)return;const r=ROWS[+tr.dataset.i],f=e.target.dataset.f;if(!r||!f)return;
  if(f==='start'){r.start=e.target.value;r.fix=!!e.target.value}
