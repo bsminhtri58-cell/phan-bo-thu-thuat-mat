@@ -91,6 +91,9 @@ button.x{background:none;border:0;color:var(--mute);min-height:36px;padding:4px 
 .blk.draft{opacity:.8;border:2px dashed var(--ink);cursor:default}
 .now-bz{font-weight:700}
 .room{position:absolute;top:0;bottom:0;background:light-dark(rgba(31,95,168,.10),rgba(106,167,239,.14));border-top:2px solid var(--blue);color:var(--blue);font-size:11px;padding:0 5px;line-height:14px;overflow:hidden;white-space:nowrap}
+.rc[data-k=r209],.room.k-r209{--rc:light-dark(#0f7d6e,#4fd1bd)}.rc[data-k=r14],.room.k-r14{--rc:light-dark(#6b3fb5,#b794f6)}.rc[data-k=rdv],.room.k-rdv{--rc:light-dark(#b35a00,#f6ad55)}
+.rc[data-k]{border-top:5px solid var(--rc);background:color-mix(in srgb,var(--rc) 7%,transparent)}.rc[data-k]>.ok:first-child{color:var(--rc);font-weight:700}.rc[data-k] .rd{color:var(--rc)}
+.room[class*=k-]{border-top-color:var(--rc);color:var(--rc);background:color-mix(in srgb,var(--rc) 16%,transparent)}
 .rgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:10px}.rc{border:1px solid var(--line);border-radius:10px;padding:10px 12px}.rd{font-size:18px;font-weight:800;margin:2px 0 4px}.hist{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}.rc select{min-width:0}
 @media(max-width:820px){.rgrid{grid-template-columns:minmax(0,1fr)}}
 .blk.clash{outline:2px solid var(--red);outline-offset:1px;animation:pulse 1.6s ease-in-out infinite}
@@ -631,7 +634,7 @@ function rTimeline(iss){
  let h=`<div class="axis"><span></span><div class="sc">${ticks.map((m,i)=>`<span style="left:${pc(m)}${i===0?';transform:none':i===ticks.length-1?';transform:translateX(-100%)':''}">${toT(m)}</span>`).join('')}</div></div>`;
  h+=docs.map(d=>{
   const A=av(d.id),w=why(d);
-  const rb=roomSpans(d.id).map(x=>`<div class="room" style="left:${pc(x.f)};width:calc(${pc(x.t)} - ${pc(x.f)})" title="${esc(`${x.n} ${toT(x.f)}–${toT(x.t)}`)}">${esc(x.n.replace('Phòng khám','PK')+' từ '+toT(x.f))}</div>`).join('');
+  const rb=roomSpans(d.id).map(x=>`<div class="room k-${(ROOMS.find(r=>r[1]===x.n)||[''])[0]}" style="left:${pc(x.f)};width:calc(${pc(x.t)} - ${pc(x.f)})" title="${esc(`${x.n} ${toT(x.f)}–${toT(x.t)}`)}">${esc(x.n.replace('Phòng khám','PK')+' từ '+toT(x.f))}</div>`).join('');
   const sh=`<div class="off" style="left:0;width:${pc(dStart(d))}"></div><div class="off" style="left:${pc(dEnd(d))};right:0"></div>`;
   const offs=offH(d.id).map(([hh])=>{const[x,y]=halfInt(hh);return`<div class="bz" style="left:${pc(x)};width:calc(${pc(y)} - ${pc(x)})">${esc(halfTxt(d.id,hh))}</div>`}).join('');
   const bz=(A.busy||[]).map(b=>{const s=toM(b.s),e=toM(b.e);return s!=null&&e>s?`<div class="bz" style="left:${pc(s)};width:calc(${pc(e)} - ${pc(s)})" title="${esc(`${b.why||'Bận'} ${b.s}–${b.e}`)}">${esc(b.why||'Bận')}</div>`:''}).join('');
