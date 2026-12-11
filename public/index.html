@@ -723,7 +723,7 @@ function rRooms(){
  const tNow=cur===today()?Math.max(nowM(),toM(S().am[0])):toM(S().am[0]);
  $('#rooms').innerHTML=ROOMS.map(([k,n])=>{
   const cd=occ(k,tNow),d=D(cd),sp=segs(k);
-  const opts='<option value="">Chọn bác sĩ…</option>'+CFG.docs.filter(x=>x.on).map(x=>{const why=canRoom(x.id,k,tNow),q=quota(x),other=ROOMS.find(([k2])=>k2!==k&&occ(k2,tNow)===x.id);return`<option value="${esc(x.id)}" ${why||other||x.id===cd?'disabled':''}>${esc(`${x.code?x.code+' · ':''}${x.name} · ${cnt(x.id)}/${q.n} ca${q.t!=='cả ngày'?' ('+q.t+')':''}${why&&!q.t.startsWith(why.toLowerCase())?' · '+why.toLowerCase():''}${other?' · đang ở '+other[1]:''}`)}</option>`}).join('');
+  const opts='<option value="">Chọn bác sĩ…</option>'+CFG.docs.filter(x=>x.on).map(x=>{const bzx=cur===today()?busyNow(x.id,nowM()):null,why=canRoom(x.id,k,tNow)||(bzx?bzx.why+' từ '+bzx.from:''),q=quota(x),other=ROOMS.find(([k2])=>k2!==k&&occ(k2,tNow)===x.id);return`<option value="${esc(x.id)}" ${why||other||x.id===cd?'disabled':''}>${esc(`${x.code?x.code+' · ':''}${x.name} · ${cnt(x.id)}/${q.n} ca${q.t!=='cả ngày'?' ('+q.t+')':''}${why&&!q.t.startsWith(why.toLowerCase())?' · '+why.toLowerCase():''}${other?' · đang ở '+other[1]:''}`)}</option>`}).join('');
   const q=d?quota(d):null,c=d?cnt(d.id):0;
   const bad=spans(k).flatMap(x=>HALF.filter(([h])=>{const a=toM(h==='s'?S().am[0]:S().pm[0]),b=toM(h==='s'?S().am[1]:S().pm[1]);return x.f<b&&x.t>a&&canRoom(x.d,k,a)}).map(([h,hn])=>`${D(x.d)?.name||''} ${cName(code(x.d,cur,h).c).toLowerCase()} buổi ${hn}: cần đổi người từ ${h==='s'?S().am[0]:S().pm[0]}`));
   const bz=d&&cur===today()?busyNow(d.id,nowM()):null;
