@@ -131,6 +131,8 @@ table.cc th{padding:3px 1px;font-weight:500;color:var(--mute)}
 table.cc .dl{border-left:1px solid var(--line)}
 table.cc th.we,table.cc td.we{background:var(--soft)}
 table.cc th.td{color:var(--blue);font-weight:800}
+table.cc td.chg{box-shadow:inset 0 0 0 2px var(--amber);font-weight:800}
+.cfl{margin:8px 0 0;padding-left:18px}.cfl li{margin:4px 0}
 table.cc td.nm,table.cc th.nm{text-align:left;padding:4px 10px;min-width:170px;position:sticky;left:0;background:var(--bg);z-index:1;border-right:1px solid var(--line)}
 table.cc td.nm{font-weight:700;font-size:13px}
 table.cc td.nm small{display:block;font-weight:400;color:var(--mute)}
@@ -267,7 +269,10 @@ body.locked .tabs{display:none}
   </details>
   <div id="ccprev"></div>
  </div>
+ <div class="card" id="cfbox" style="margin-bottom:14px"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Mâu thuẫn giữa chấm công và lịch ca</h3><button id="cfrun">Kiểm tra lại</button></div>
+  <div id="cflist" class="hint">Tự kiểm tra khi mở bảng, sau mỗi lần chấm hoặc cập nhật: buổi chấm RT, P, Ô, CT, H, NB mà bác sĩ lại có ca chụp, laser… trong lịch.</div></div>
  <div class="pal" id="pal" role="toolbar" aria-label="Ký hiệu chấm công"></div>
+ <p class="ok" id="cclast" aria-live="polite" style="min-height:1.4em;margin:4px 0"></p>
  <div class="scroll"><table class="cc" id="cc"></table></div>
  <p class="hint">Chọn ký hiệu rồi bấm vào ô S (sáng) hoặc C (chiều) để chấm; bật «Cả ngày» để chấm cả hai buổi một lần. Ngày sau trực không tự chuyển thành ra trực: buổi nào bác sĩ ra trực thì chấm «RT» cho buổi đó. Buổi có RT, P, Ô, CT, H, NB không được xếp ca. Công tính 0,5 mỗi buổi X.</p>
 </div></section>
@@ -785,6 +790,28 @@ $('#mebox').onclick=e=>{const id=meId;if(!id)return;const b=e.target.closest('bu
 
 /* ======== 3. ĐIỀU DƯỠNG TRƯỞNG: chấm công theo buổi ======== */
 let pen='X',both=false;
+const WDS=['CN','T2','T3','T4','T5','T6','T7'],WDN=['Chủ nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'];
+/* ---- Mâu thuẫn: buổi nghỉ / ra trực mà bác sĩ có ca trong lịch ---- */
+function rowsOn(date){if(date===cur)return Promise.resolve(ROWS.map(r=>({...r})));
+ return new Promise(ok=>{let done=false,un=null;const fin=v=>{if(done)return;done=true;setTimeout(()=>{try{un&&un()}catch(_){}} ,0);ok(v)};
+  un=ST.col(`day/${date}/r`,o=>fin(Object.values(o||{})));setTimeout(()=>fin(null),10000)})}
+let cfSeq=0,cfT=null,cfMon='';
+function cfSoon(){clearTimeout(cfT);cfT=setTimeout(cfCheck,1500)}
+async function cfCheck(){const my=++cfSeq,m0=mon;cfMon=mon;const[y,m]=mon.split('-').map(Number),n=new Date(y,m,0).getDate(),td=today();
+ $('#cflist').className='hint';$('#cflist').textContent='Đang kiểm tra…';
+ const docs=CFG.docs.map(d=>d.id),out=[];let miss=0;
+ for(let i=1;i<=n;i++){const ds=mon+'-'+pad(i);if(ds>td)break;
+  if(!docs.some(id=>HALF.some(([h])=>OFF.has(code(id,ds,h).c))))continue;
+  const rows=await rowsOn(ds);if(my!==cfSeq)return;if(!rows){miss++;continue}
+  for(const r of rows){if(!r.doc||!r.start)continue;const h=halfAt(toM(r.start)),c=code(r.doc,ds,h).c;
+   if(OFF.has(c))out.push({ds,h,c,r})}}
+ if(my!==cfSeq||m0!==mon)return;
+ out.sort((a,b)=>(a.ds+a.r.start).localeCompare(b.ds+b.r.start));
+ $('#cfbox').style.borderColor=out.length?'var(--red)':'';
+ if(!out.length){$('#cflist').className='ok';$('#cflist').textContent=`Tháng ${m}/${y}: không có mâu thuẫn.`+(miss?` (${miss} ngày chưa tải được lịch, bấm Kiểm tra lại.)`:'');return}
+ $('#cflist').className='';
+ $('#cflist').innerHTML=`<p class="warn" style="margin:6px 0 0">${out.length} ca bị mâu thuẫn. Kiểm tra lại ô chấm công, hoặc báo bàn quét đổi bác sĩ cho ca đó.</p><ul class="cfl">`+out.map(({ds,h,c,r})=>`<li><b>${esc(D(r.doc)?.name||'?')}</b> · ${WDN[parseD(ds).getDay()]} ${dmy(ds)} · buổi ${h==='s'?'sáng':'chiều'} chấm <b>${esc(cName(c))}</b>, nhưng có ca ${esc(r.start)} ${esc(P(r.pc).name)}${r.pn||r.pid?' (BN '+esc(r.pn||r.pid)+')':''}</li>`).join('')+'</ul>'+(miss?`<p class="hint">${miss} ngày chưa tải được lịch.</p>`:'')}
+$('#cfrun').onclick=cfCheck;
 function rPal(){$('#pal').innerHTML=CODES.map(c=>`<button data-k="${c[0]}" aria-pressed="${pen===c[0]}"><b class="k-${c[0]}">${esc(c[2]||c[0])}</b> ${esc(c[1])}</button>`).join('')+`<button data-k="" aria-pressed="${pen===''}">Xoá ô</button><label class="tog"><input type="checkbox" id="both" ${both?'checked':''}>Cả ngày</label>`;
  $('#shiftnote').textContent=`Sáng ${S().am[0]}–${S().am[1]} · Chiều ${S().pm[0]}–${S().pm[1]}`}
 $('#pal').onclick=e=>{const b=e.target.closest('button');if(!b)return;pen=b.dataset.k;rPal()};
@@ -792,7 +819,7 @@ $('#pal').onchange=e=>{if(e.target.id==='both')both=e.target.checked};
 function rCC(){
  const[y,m]=mon.split('-').map(Number),n=new Date(y,m,0).getDate(),td=today(),docs=CFG.docs.filter(d=>d.on);
  const days=Array.from({length:n},(_,i)=>{const s=mon+'-'+pad(i+1),wd=parseD(s).getDay();return{s,i:i+1,wd,we:wd===0||wd===6}});
- const wdn=['CN','T2','T3','T4','T5','T6','T7'];
+ const wdn=WDS;
  $('#cc').innerHTML=`<thead><tr><th class="nm" rowspan="2">Bác sĩ</th>${days.map(d=>`<th colspan="2" class="dl ${d.we?'we':''} ${d.s===td?'td':''}">${d.i}<br><span style="font-size:11px">${wdn[d.wd]}</span></th>`).join('')}<th rowspan="2" class="dl">Công</th><th rowspan="2">Trực</th><th rowspan="2">Nghỉ</th></tr><tr>${days.map(d=>HALF.map(([h,,l],j)=>`<th class="${j?'':'dl'} ${d.we?'we':''}">${l}</th>`).join('')).join('')}</tr></thead><tbody>`+
  docs.map(doc=>{let x=0,t=0,o=0;const cells=days.map(d=>{let dayT=false;const two=HALF.map(([h,hn],j)=>{const k=code(doc.id,d.s,h);if(k.c==='X')x+=.5;if(k.c==='T')dayT=true;if(OFF.has(k.c))o+=.5;
    return`<td class="c ${j?'':'dl'} ${d.we?'we':''} k-${k.auto?'RTa':k.c}" data-d="${esc(doc.id)}" data-day="${d.i}" data-h="${h}" tabindex="0" title="${esc(`${doc.name} · ${dmy(d.s)} · buổi ${hn}${k.c?' · '+cName(k.c)+(k.auto?' (tự sinh sau trực)':''):''}`)}">${esc(cShow(k.c))}</td>`}).join('');if(dayT)t++;return two}).join('');
@@ -806,7 +833,8 @@ function paint(cell){
  if(Object.keys(v).length)all[day]=v;else delete all[day];
  ATT[mon]={...(ATT[mon]||{}),[id]:{d:all}};
  later(`att/${mon}/d/${id}`,()=>({d:ATT[mon][id].d}),400);
- renderAll();
+ const ds=mon+'-'+pad(+day);$('#cclast').textContent=`Vừa chấm: ${D(id)?.name||''} · ${WDN[parseD(ds).getDay()]} ${dmy(ds)} · ${hs.map(h=>h==='s'?'sáng':'chiều').join(' + ')}: ${pen?cName(pen):'xoá ô'}`;
+ cfSoon();renderAll();
 }
 $('#cc').onclick=e=>{const c=e.target.closest('td.c');if(c)paint(c)};
 $('#cc').onkeydown=e=>{const c=e.target.closest('td.c');if(c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();paint(c)}};
@@ -880,14 +908,14 @@ Chỉ trả về JSON. "ngay" là mảng đúng ${n} phần tử theo thứ tự
  }catch(e){$('#ccmsg').className='warn';$('#ccmsg').textContent=e?.code==='cancelled'?'Đã dừng.':(ERR[e?.code]||'Chưa đọc được, thử lại.')+(e?.code==='cancelled'?'':' Có thể dùng cách miễn phí bên dưới.');if(e?.code!=='cancelled')$('#ccfree').open=true}
  finally{$('#ccocr').disabled=!sample||!ccImg;$('#ccstop').hidden=true}
 };
-function ccShow(cells,note){const[y,m]=mon.split('-').map(Number),n=new Date(y,m,0).getDate();const ids=Object.keys(ccRes||{});
+function ccShow(cells,note){const[y,m]=mon.split('-').map(Number),n=new Date(y,m,0).getDate();const ids=Object.keys(ccRes||{});let nch=0;
  $('#ccmsg').className=ids.length?'ok':'warn';
  $('#ccmsg').textContent=ids.length?`Đọc được ${ids.length} bác sĩ, ${cells} ô. Kiểm tra bảng xem trước rồi bấm điền.`+(note?' Ghi chú: '+String(note):''):'Không có dòng nào khớp danh sách bác sĩ (cần họ tên hoặc mã).';
- $('#ccprev').innerHTML=ids.length?`<div class="scroll" style="margin-top:8px"><table class="cc"><tbody>${ids.map(id=>`<tr><td class="nm">${esc(D(id).name)}<small>${esc(D(id).code||'')}</small></td>${Array.from({length:n},(_,i)=>{const o=ccRes[id][i+1]||{};return HALF.map(([h],j)=>`<td class="c ${j?'':'dl'} k-${o[h]||''}" style="cursor:default">${esc(cShow(o[h]||''))}</td>`).join('')}).join('')}</tr>`).join('')}</tbody></table></div><div class="row" style="margin-top:10px"><button class="pri" id="ccapply">Điền vào tháng ${m}/${y}</button><button id="ccdrop">Bỏ</button></div>`:''}
+ $('#ccprev').innerHTML=ids.length?`<div class="scroll" style="margin-top:8px"><table class="cc"><thead><tr><th class="nm" rowspan="2">Bác sĩ</th>${Array.from({length:n},(_,i)=>{const wd=new Date(y,m-1,i+1).getDay();return`<th colspan="2" class="dl ${wd===0||wd===6?'we':''}">${i+1}<br><span style="font-size:11px">${WDS[wd]}</span></th>`}).join('')}</tr><tr>${Array.from({length:n},()=>HALF.map(([,,l],j)=>`<th class="${j?'':'dl'}">${l}</th>`).join('')).join('')}</tr></thead><tbody>${ids.map(id=>`<tr><td class="nm">${esc(D(id).name)}<small>${esc(D(id).code||'')}</small></td>${Array.from({length:n},(_,i)=>{const o=ccRes[id][i+1]||{},ds=mon+'-'+pad(i+1);return HALF.map(([h,hn],j)=>{const old=att(id,ds,h),ch=o[h]&&o[h]!==old;if(ch)nch++;return`<td class="c ${j?'':'dl'} k-${o[h]||''} ${ch?'chg':''}" style="cursor:default" title="${esc(`${WDN[new Date(y,m-1,i+1).getDay()]} ${dmy(ds)} · ${hn}${ch?` · đang là ${old?cName(old):'trống'}, sẽ đổi thành ${cName(o[h])}`:''}`)}">${esc(cShow(o[h]||''))}</td>`}).join('')}).join('')}</tr>`).join('')}</tbody></table></div><p class="hint" style="margin:6px 0 0">${nch?`<b>${nch} ô khác với bảng hiện tại</b> (viền vàng; rê chuột hoặc chạm để xem cũ → mới).`:'Không ô nào khác bảng hiện tại.'} Ô trống trong bản mới thì giữ nguyên ô cũ.</p><div class="row" style="margin-top:10px"><button class="pri" id="ccapply">${Object.keys(ATT[mon]||{}).length?'Cập nhật':'Điền vào'} tháng ${m}/${y}</button><button id="ccdrop">Bỏ</button></div>`:''}
 $('#ccprev').addEventListener('click',e=>{
  if(e.target.id==='ccdrop'){ccRes=null;$('#ccprev').innerHTML=''}
  if(e.target.id==='ccapply'&&ccRes){let n=0;for(const id in ccRes){const all={...(ATT[mon]?.[id]?.d||{})};for(const day in ccRes[id]){all[day]={...(typeof all[day]==='object'?all[day]:{}),...ccRes[id][day]};n++}ATT[mon]={...(ATT[mon]||{}),[id]:{d:all}};write(`att/${mon}/d/${id}`,{d:all})}
-  ccRes=null;$('#ccprev').innerHTML='';$('#ccmsg').className='ok';$('#ccmsg').textContent=`Đã điền ${n} ngày vào bảng. Kiểm tra lại và sửa ô sai bằng tay.`;renderAll()}
+  ccRes=null;$('#ccprev').innerHTML='';$('#ccmsg').className='ok';$('#ccmsg').textContent=`Đã cập nhật ${n} ngày vào bảng. Kiểm tra lại và sửa ô sai bằng tay.`;cfCheck();renderAll()}
 });
 function ccParse(txt){const[y,m]=mon.split('-').map(Number),n=new Date(y,m,0).getDate();ccRes={};let cells=0;
  const docs=CFG.docs.filter(d=>d.on);let hd=-1;
@@ -957,7 +985,7 @@ function route(fromData){
  if(v!==lastV){for(const x of VIEWS)$('#v-'+x).hidden=x!==v;document.querySelectorAll('.tabs a').forEach(a=>{if(a.getAttribute('href')==='#'+v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});lastV=v;fromData=false}
  if(v==='quet'){if(!fromData){rPend();rPlist()}rQuet()}
  if(v==='bac-si'){const ae=document.activeElement;if(fromData&&ae?.closest?.('#mebox')&&ae.tagName==='INPUT'&&ae.type!=='checkbox')return;rMe()}
- if(v==='dieu-duong'){rPal();rCC()}
+ if(v==='dieu-duong'){rPal();rCC();if(cfMon!==mon)cfCheck()}
  if(v==='cai-dat')rSet();
 }
 const SUB=$('.sub').textContent;
