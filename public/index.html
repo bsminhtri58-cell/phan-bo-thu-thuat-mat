@@ -442,7 +442,7 @@ const roomInts=id=>roomSpans(id).map(x=>[x.f,x.t]);
 const occ=(k,t)=>{let d='';for(const x of segs(k))if(toM(x.f)<=t)d=x.d;return d};
 const halfAt=t=>t<toM(S().pm[0])?'s':'c';
 function canRoom(id,k,t){const c=code(id,cur,halfAt(t)).c;if(!OFF.has(c))return'';if(c==='RT'&&k==='rdv')return'';return cName(c)}
-function quota(d){const full=+(d.q??(d.code==='1723'?65:85)),half=+(d.qh??(d.code==='1723'?33:43)),o=offH(d.id).length;return o===0?{n:full,t:'cả ngày'}:{n:half,t:o===1?'nghỉ/ra trực 1 buổi':'ra trực cả ngày'}}
+function quota(d){const full=+(d.q??(d.code==='1723'?65:85)),half=+(d.qh??(d.code==='1723'?33:43)),o=offH(d.id).filter(([h])=>code(d.id,cur,h).c!=='RT').length;return o===0?{n:full,t:'cả ngày'}:{n:half,t:o===1?'nghỉ 1 buổi':'nghỉ cả ngày'}}
 const cnt=id=>+(ROOM.cnt?.[id]||0);
 const S=()=>CFG.set;
 const brk=()=>[toM(S().am[1]),toM(S().pm[0])];
@@ -452,8 +452,15 @@ function code(id,date,h){return{c:att(id,date,h)||'',auto:false}} /* Ra trực c
 const offH=(id,date=cur)=>HALF.filter(([h])=>OFF.has(code(id,date,h).c));
 const isOff=(id,date=cur)=>offH(id,date).length===2;
 const offInts=id=>offH(id).map(([h])=>halfInt(h));
+/* Ra trực mà ngồi Phòng khám dịch vụ: vẫn khám đủ định mức, vẫn làm thủ thuật không phải chụp (vd soi đáy mắt) trong giờ ngồi phòng */
+const rdvInts=id=>roomSpans(id).filter(x=>x.k==='rdv').map(x=>[x.f,x.t]);
+function minus([a,b],cuts){let segs=[[a,b]];for(const[c,d]of cuts)segs=segs.flatMap(([x,y])=>d<=x||c>=y?[[x,y]]:[...(c>x?[[x,c]]:[]),...(d<y?[[d,y]]:[])]);return segs}
+const offWork=id=>offH(id).flatMap(([h])=>code(id,cur,h).c==='RT'?minus(halfInt(h),rdvInts(id)):[halfInt(h)]);
+/* Chụp màu đáy mắt: bác sĩ đang ngồi PK 209 vẫn được giao (chỉ cần không trùng giờ ca khác) */
+const COLOR=p=>p.code==='14.0244.0015'||/không huỳnh quang|màu đáy mắt/i.test(p.name||'');
+const roomBlock=(p,id)=>nr(p)?roomSpans(id).filter(x=>!(x.k==='r209'&&COLOR(p))):[];
 const dStart=d=>toM(av(d.id).start||S().am[0])??360,dEnd=d=>toM(av(d.id).end||S().pm[1])??1020;
-const free=d=>!!d&&d.on&&!isOff(d.id)&&!av(d.id).now;
+const free=d=>!!d&&d.on&&(!isOff(d.id)||rdvInts(d.id).length>0)&&!av(d.id).now;
 function halfTxt(id,h,date=cur){const k=code(id,date,h);return k.c?cName(k.c):'Chưa chấm'}
 /* Bác sĩ đang bận lúc t (đi mổ, báo bận): {why,from,to} hoặc null */
 function busyNow(id,t){const A=av(id);if(A.now&&(toM(A.nowFrom)??0)<=t)return{why:A.nowWhy||'Đang bận',from:A.nowFrom||''};
@@ -479,7 +486,7 @@ function options(e,placed){
  const load={};placed.forEach(r=>{if(r.doc)load[r.doc]=(load[r.doc]||0)+(+r.dur||0)});
  const pat=ints(placed,r=>r.pid===e.pid),out=[];
  for(const d of docs){
-  const bl=[...(nr(p)?roomInts(d.id):[]),...ints(placed,r=>r.doc===d.id),...(av(d.id).busy||[]).map(b=>[toM(b.s),toM(b.e)]).filter(b=>b[0]!=null&&b[1]>b[0]),...offInts(d.id),...pat];
+  const bl=[...roomBlock(p,d.id).map(x=>[x.f,x.t]),...ints(placed,r=>r.doc===d.id),...(av(d.id).busy||[]).map(b=>[toM(b.s),toM(b.e)]).filter(b=>b[0]!=null&&b[1]>b[0]),...offWork(d.id),...pat];
   if(b1!=null&&b2>b1)bl.push([b1,b2]);
   let best=null;
   for(const u of us){
@@ -488,6 +495,7 @@ function options(e,placed){
    for(let k=0,mv=true;mv&&k<80;k++){mv=false;for(const[s,x]of all)if(t<x+g&&t+dur+g>s){t=x+g;mv=true}}
    if(!best||t<best.t)best={u,t};
   }
+  if(best&&best.t>=dEnd(d))best=null; /* bắt đầu sau giờ làm thì không gợi ý */
   if(best)out.push({doc:d.id,mu:best.u||'',start:toT(best.t),t:best.t,over:best.t+dur>dEnd(d)?1:0,l:load[d.id]||0});
  }
  return out.sort((a,b)=>a.over-b.over||a.t-b.t||a.l-b.l);
@@ -501,10 +509,10 @@ function check(){
   if(!+a.dur){list.push(['w','Chưa có thời gian chuẩn, nhập số phút']);return}
   const s=toM(a.start),en=s+(+a.dur);
   if(s==null||!d){list.push(['w','Chưa xếp được: không còn BS rảnh']);return}
-  if(nr(p))for(const x of roomSpans(d.id))if(s<x.t&&en>x.f)list.push(['w',`BS đang khám ${x.n} ${toT(x.f)}–${toT(x.t)}, không làm chụp, laser`])
+  for(const x of roomBlock(p,d.id))if(s<x.t&&en>x.f)list.push(['w',`BS đang khám ${x.n} ${toT(x.f)}–${toT(x.t)}, không làm chụp, laser`])
   if(p.min!==''&&+a.dur<+p.min)list.push(['w','Dưới tối thiểu '+p.min+' phút']);
   if(p.max!==''&&+p.max&&+a.dur>+p.max)list.push(['n','Vượt tối đa '+p.max+' phút']);
-  for(const[h,hn]of offH(d.id)){const[x,y]=halfInt(h);if(s<y&&en>x)list.push(['w',`BS ${halfTxt(d.id,h).toLowerCase()} buổi ${hn}, không được thực hiện`])}
+  for(const[h,hn]of offH(d.id)){const bad=code(d.id,cur,h).c==='RT'?minus(halfInt(h),rdvInts(d.id)):[halfInt(h)];if(bad.some(([x,y])=>s<y&&en>x))list.push(['w',`BS ${halfTxt(d.id,h).toLowerCase()} buổi ${hn}, không được thực hiện`])}
   if(av(d.id).now&&cur===today()){const A=av(d.id),f=toM(A.nowFrom)??0;if(en>f&&s<=nowM()+60)list.push([s<nowM()?'w':'n',`BS ${(A.nowWhy||'đang bận').toLowerCase()} từ ${A.nowFrom||''}, chưa báo xong`.replace(/\s+/g,' ')])}
   for(const b of av(d.id).busy||[]){const bs=toM(b.s),be=toM(b.e);if(bs!=null&&be>bs&&s<be&&en>bs)list.push(['w',`BS bận ${b.why||''} ${b.s}–${b.e}`.replace(/\s+/g,' ')])}
   if(s<dStart(d)||en>dEnd(d))list.push(['n','Ngoài giờ làm']);
