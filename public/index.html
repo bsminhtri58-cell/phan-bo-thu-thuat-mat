@@ -892,6 +892,8 @@ $('#ccocr').onclick=async()=>{
  const docs=CFG.docs.filter(d=>d.on).map(d=>`${d.id} | ${d.code||'-'} | ${d.name}`).join('\n');
  const prompt=`Ảnh đính kèm là bảng chấm công tháng ${m}/${y} của bác sĩ khoa Mắt (có thể chụp từ màn hình hoặc giấy). Tháng có ${n} ngày.
 Ký hiệu dùng: X đi làm, T trực, RT ra trực, P nghỉ phép, O (Ô) ốm, CT công tác, H học/họp, NB nghỉ bù. Ký hiệu khác có nghĩa tương đương thì quy về các ký hiệu này; dấu + hoặc ✓ là X.
+Ô một ngày có dạng "A/B" là sáng A, chiều B: "+/RT" (hoặc chỉ thấy "/RT", "-/RT" do dấu + bị mờ) là sáng X, chiều RT. Ký hiệu không nằm trong danh sách trên thì để "" và ghi vào ghi_chu.
+Bảng có thể có cả điều dưỡng và nhân viên khác: chỉ lấy người có trong danh sách. Đọc cột ngày theo số in ở hàng tiêu đề (01, 02…), không đếm cột; ô trống giữ "".
 Mỗi ngày có thể chia buổi sáng và chiều. Ghép từng dòng trong ảnh với đúng một bác sĩ trong danh sách (theo mã hoặc họ tên); bỏ qua người không có trong danh sách.
 Danh sách (id | mã | họ tên):
 ${docs}
@@ -919,7 +921,7 @@ $('#ccprev').addEventListener('click',e=>{
 });
 function ccParse(txt){const[y,m]=mon.split('-').map(Number),n=new Date(y,m,0).getDate();ccRes={};let cells=0;
  const docs=CFG.docs.filter(d=>d.on);let hd=-1;
- for(const raw of String(txt).split(/\r?\n/)){const c=raw.split('\t').map(x=>x.trim());const j=c.findIndex((x,k)=>/^1( ?[sS])?$/.test(x)&&/^(1 ?[cC]|2( ?[sS])?)$/.test(c[k+1]||''));if(j>=0){hd=j;break}}
+ for(const raw of String(txt).split(/\r?\n/)){const c=raw.split('\t').map(x=>x.trim());const j=c.findIndex((x,k)=>/^0?1( ?[sS])?$/.test(x)&&/^(0?1 ?[cC]|0?2( ?[sS])?)$/.test(c[k+1]||''));if(j>=0){hd=j;break}}
  for(const raw of String(txt).split(/\r?\n/)){if(!raw.trim())continue;const tab=raw.includes('\t');const cs=tab?raw.split('\t').map(x=>x.trim()):raw.trim().split(/\s+/);
   let doc=null,at=-1;
   cs.forEach((c,i)=>{const d=docs.find(d=>d.code&&c===d.code);if(d){doc=d;at=Math.max(at,i)}});
