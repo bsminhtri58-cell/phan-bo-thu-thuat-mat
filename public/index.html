@@ -172,7 +172,7 @@ body.locked .tabs{display:none}
  <div class="top">
   <div><h1>Phân bổ thời gian thủ thuật mắt</h1>
   <p class="sub">Bàn quét trả về máy, giờ và bác sĩ thực hiện; bác sĩ tự chỉnh giờ của mình; điều dưỡng trưởng chấm công theo buổi. Thời gian chuẩn theo Mục 5.6 Quy trình kỹ thuật Nhãn khoa 2025 (Bộ Y tế).</p></div>
-  <div class="row"><label>Ngày làm việc<input type="date" id="date"></label><span class="sync" id="sync"><i></i><span>Chỉ lưu trên máy này</span></span></div>
+  <div class="row"><label>Ngày làm việc<input type="date" id="date"></label><span class="sync" id="sync"><i></i><span>Chỉ lưu trên máy này</span></span><button id="chpin" hidden>Đổi mã PIN</button></div>
  </div>
  <nav class="tabs" aria-label="Giao diện"><a href="#quet">Quét và phân bổ</a><a href="#bac-si">Bác sĩ</a><a href="#dieu-duong">Điều dưỡng trưởng</a><a href="#cai-dat">Cài đặt</a></nav>
 </div></header>
@@ -364,7 +364,7 @@ const REMOTE={
 };
 /* Máy chủ riêng (Cloudflare): /api/... */
 let PIN=lsGet('ttm-pin','');
-async function askPin(bad){await ask('Nhập mã PIN của khoa',`<p style="margin:0 0 8px">${bad?'<span class="warn">Mã PIN chưa đúng.</span> ':''}Hỏi điều dưỡng trưởng hoặc quản trị để lấy mã.</p><input id="pinin" type="password" inputmode="numeric" autocomplete="off" style="width:100%">`,'Vào');PIN=($('#pinin')?.value||'').trim();lsSet('ttm-pin',PIN)}
+async function askPin(bad){await ask('Nhập mã PIN của khoa',`<p style="margin:0 0 8px">${bad?'<span class="warn">Mã PIN chưa đúng.</span> ':''}Mỗi nhóm có mã riêng (bác sĩ, điều dưỡng quét, điều dưỡng trưởng). Hỏi quản trị để lấy mã.</p><input id="pinin" type="password" inputmode="numeric" autocomplete="off" style="width:100%">`,'Vào');PIN=($('#pinin')?.value||'').trim();lsSet('ttm-pin',PIN)}
 async function api(path,opt={}){for(let i=0;i<4;i++){const h={'content-type':'application/json'};if(PIN)h['x-pin']=PIN;
   const r=await fetch('api/'+path,{...opt,headers:h,cache:'no-store'});
   if(r.status===401){await askPin(i>0||!!PIN);continue}
@@ -392,7 +392,7 @@ const CFAI={async json(prompt,o={}){const images=await Promise.all((o.images||[]
   try{return JSON.parse(m?m[0]:t)}catch(_){const x=new Error('json');x.code='invalid_json';throw x}},
  async limits(){return{images:true}}};
 let ST=LOCAL;const wq={};
-function write(p,d){wq[p]=(wq[p]||Promise.resolve()).then(()=>d===null?ST.del(p):ST.set(p,d)).catch(e=>{toast(e?.code==='quota_exceeded'?'Kho dữ liệu đã đầy':e?.code==='invalid_argument'?'Bạn chỉ có quyền xem, không lưu được':'Chưa lưu được, thử lại')});return wq[p]}
+function write(p,d){wq[p]=(wq[p]||Promise.resolve()).then(()=>d===null?ST.del(p):ST.set(p,d)).catch(e=>{toast(e?.code==='quota_exceeded'?'Kho dữ liệu đã đầy':e?.code==='invalid_argument'?'Bạn chỉ có quyền xem, không lưu được':e?.code==='role'?'Mã PIN của bạn không được sửa phần này':'Chưa lưu được, thử lại')});return wq[p]}
 const deb={};const later=(p,fn,ms=600)=>{clearTimeout(deb[p]);deb[p]=setTimeout(()=>write(p,fn()),ms)};
 function syncErr(e){if(['revoked','not_granted','capability_disabled','unavailable'].includes(e?.code)){$('#sync').className='sync';$('#sync span').textContent='Mất kết nối dữ liệu chung'}}
 
@@ -579,7 +579,15 @@ $('#qclr').onclick=()=>{pend=[];$('#res').hidden=true;rPend();rPlist()};
 $('#plist').onchange=e=>{const v=e.target.value;if(e.target.checked)pend.push({read:'',pc:v});else pend=pend.filter(x=>x.pc!==v);rPend()};
 function resetForm(){pend=[];$('#fpid').value='';$('#fpn').value='';$('#fat').value='';$('#fq').value='';rPend();rPlist()}
 $('#fclr').onclick=()=>{resetForm();$('#fmsg').textContent='';$('#res').hidden=true};
-let draft=null;
+let draft=null,saving=false;
+/* Lưu: lấy dữ liệu mới nhất từ máy chủ, xếp lại; nếu máy khác vừa chiếm giờ thì báo để kiểm tra lại, không lưu đè. */
+async function saveDraft(){if(saving||!draft)return;saving=true;const b=$('#dsave');if(b){b.disabled=true;b.textContent='Đang kiểm tra…'}
+ try{if(ST===CFST)await CFST.poll();
+  const key=()=>draft.items.map(it=>[it.e.doc,it.e.mu,it.e.start].join('|')).join(';');const k0=key();compute();
+  if(key()!==k0){rDraft();$('#fmsg').textContent='Máy khác vừa lưu ca vào cùng khung giờ. Giờ, máy hoặc bác sĩ đã được xếp lại: kiểm tra rồi bấm «Lưu vào lịch» lần nữa.';$('#fmsg').className='warn';return}
+  const n=draft.items.length;for(const it of draft.items){if(it.want)it.e.pin=true;saveRow(it.e)}ROWS=[...ROWS,...draft.items.map(it=>it.e)];const who=draft.pn||draft.pid;draft=null;rDraft();renderAll();
+  $('#fmsg').textContent=`Đã lưu ${n} dịch vụ của ${who} vào lịch.`;$('#fmsg').className='ok';toast('Đã lưu vào dòng thời gian')}
+ finally{saving=false;const b2=$('#dsave');if(b2){b2.disabled=false;b2.textContent='Lưu vào lịch'}}}
 function compute(){
  if(!draft)return;const placed=[...ROWS];
  for(const it of draft.items){const e=it.e;it.opts=options(e,placed);let o=it.opts.find(x=>x.doc===it.want)||it.opts[0];
@@ -596,7 +604,8 @@ function rDraft(){
 $('#res').addEventListener('change',e=>{const k=e.target.dataset.k;if(k==null||!draft)return;draft.items[+k].want=e.target.value;compute();rDraft();renderAll()});
 $('#res').addEventListener('click',e=>{
  if(e.target.id==='dcancel'){draft=null;rDraft();renderAll()}
- if(e.target.id==='dsave'&&draft){compute();const n=draft.items.length;for(const it of draft.items){if(it.want)it.e.pin=true;saveRow(it.e)}ROWS=[...ROWS,...draft.items.map(it=>it.e)];const who=draft.pn||draft.pid;draft=null;rDraft();renderAll();
+ if(e.target.id==='dsave'&&draft){saveDraft();return}
+ if(false){const n=draft.items.length;for(const it of draft.items){if(it.want)it.e.pin=true;saveRow(it.e)}ROWS=[...ROWS,...draft.items.map(it=>it.e)];const who=draft.pn||draft.pid;draft=null;rDraft();renderAll();
   $('#fmsg').textContent=`Đã lưu ${n} dịch vụ của ${who} vào lịch.`;$('#fmsg').className='ok';toast('Đã lưu vào dòng thời gian')}
 });
 $('#fadd').onclick=()=>{
@@ -936,10 +945,11 @@ $('#dtbl').onclick=e=>{const b=e.target.closest('button[data-a=ddel]');if(!b)ret
 $('#dadd').onclick=()=>{CFG.docs.push({id:'d'+uid(),name:'Bác sĩ mới',code:'',on:true});saveCfg();rDocs();$('#dtbl tr:last-child input').select()};
 
 /* ======== Điều hướng ======== */
+let MYROLE='';
 const VIEWS=['quet','bac-si','dieu-duong','cai-dat'];let lastV='';
 const ROLE={bacsi:['bac-si','Giao diện bác sĩ'],dieuduong:['quet','Giao diện điều dưỡng: quét và phân bổ'],truong:['dieu-duong','Giao diện điều dưỡng trưởng: chấm công']};
 function route(fromData){
- const h=(location.hash||'').slice(1),role=ROLE[h],v=role?role[0]:VIEWS.includes(h)?h:'quet';
+ const h=MYROLE&&MYROLE!=='admin'?{quet:'dieuduong',bacsi:'bacsi',truong:'truong'}[MYROLE]:(location.hash||'').slice(1),role=ROLE[h],v=role?role[0]:VIEWS.includes(h)?h:'quet';
  document.body.classList.toggle('locked',!!role);$('.sub').textContent=role?role[1]+'. Thời gian chuẩn theo Mục 5.6 Quy trình kỹ thuật Nhãn khoa 2025 (Bộ Y tế).':SUB;
  if(v!==lastV){for(const x of VIEWS)$('#v-'+x).hidden=x!==v;document.querySelectorAll('.tabs a').forEach(a=>{if(a.getAttribute('href')==='#'+v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});lastV=v;fromData=false}
  if(v==='quet'){if(!fromData){rPend();rPlist()}rQuet()}
@@ -960,13 +970,14 @@ function aiReady(ok,why){
  else{$('#ocr').disabled=!img;$('#ccocr').disabled=!ccImg}}
 if(!window.claude){(async()=>{let r=null;try{r=await api('ping')}catch(e){}
  if(!r){aiReady(false);return}
- ST=CFST;await CFST.poll();resub(true);
+ MYROLE=r.role||'';if(r.pin){const b=$('#chpin');b.hidden=false;b.onclick=()=>{lsSet('ttm-pin','');location.reload()}}
+ ST=CFST;await CFST.poll();resub(true);route(false);
  setInterval(()=>{if(!document.hidden)CFST.poll()},5000);setInterval(()=>{if(document.hidden)CFST.poll()},60000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)CFST.poll()});
  if(r.ai){sample=CFAI;$('#ocrmsg').textContent='Ảnh được gửi cho Claude (qua máy chủ của khoa) đọc khi bấm nút. Kết quả hiện ở khung bên cạnh để kiểm tra trước khi xếp.';$('#ccmsg').textContent='AI (Claude, qua máy chủ của khoa) đọc ảnh bảng chấm công của tháng đang chọn, rồi hiện kết quả để kiểm tra trước khi điền.'}
  aiReady(!!r.ai,'Máy chủ chưa gắn API key nên chưa dùng AI.');
  dl={async save({filename,data}){const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}};$('#csv').hidden=false;
- $('#linkhint').textContent='Gửi đúng link cho từng nhóm. Mỗi link chỉ mở một giao diện, không hiện các thẻ khác.'+(r.pin?' Người nhận cần mã PIN của khoa.':'');
+ $('#linkhint').textContent='Gửi đúng link cho từng nhóm. Mỗi link chỉ mở một giao diện, không hiện các thẻ khác.'+(r.pin?' Mỗi nhóm dùng mã PIN riêng: mã của nhóm nào chỉ mở và chỉ sửa được phần của nhóm đó.':'');
 })()}else{
 (async()=>{try{DB=await window.claude?.use?.('db')}catch(e){}
  if(DB){ST=REMOTE;resub(true);$('#sync').className='sync on';$('#sync span').textContent='Dữ liệu dùng chung, cập nhật trực tiếp'}})();

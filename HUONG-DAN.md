@@ -17,7 +17,10 @@ Cơ sở dữ liệu `phanbo` đã được tạo sẵn trên tài khoản Cloud
 ```bash
 npm install
 npx wrangler login                          # mở trình duyệt để đăng nhập Cloudflare
-npx wrangler secret put APP_PIN             # nhập mã PIN chung của khoa (ví dụ 6 số)
+npx wrangler secret put PIN_QUAN_TRI        # mã của quản trị: sửa được tất cả, kể cả Cài đặt
+npx wrangler secret put PIN_QUET            # mã điều dưỡng quét: lịch ca, phòng khám
+npx wrangler secret put PIN_BAC_SI          # mã bác sĩ: giờ bận, đi mổ
+npx wrangler secret put PIN_TRUONG          # mã điều dưỡng trưởng: chấm công
 npx wrangler secret put ANTHROPIC_API_KEY   # dán API key Claude (bỏ qua nếu chưa dùng AI)
 npx wrangler secret put GEMINI_API_KEY      # (tuỳ chọn) key Gemini dự phòng, dùng khi Claude không có key hoặc hết hạn mức
 npm run deploy
@@ -33,7 +36,9 @@ Gửi link theo từng nhóm. Link đầy đủ cũng có trong tab Cài đặt 
 - Điều dưỡng (quét, phân bổ): `…workers.dev/#dieuduong`
 - Điều dưỡng trưởng (chấm công): `…workers.dev/#truong`
 
-Lần đầu mở trang, mỗi máy được hỏi mã PIN một lần, rồi máy tự nhớ.
+Lần đầu mở trang, mỗi máy được hỏi mã PIN một lần, rồi máy tự nhớ. Mã của nhóm nào thì trang chỉ mở giao diện của nhóm đó, và máy chủ chỉ cho lưu phần dữ liệu của nhóm đó (ai cũng xem được lịch chung). Nút «Đổi mã PIN» cạnh chữ trạng thái để đổi sang nhóm khác.
+
+Không làm bằng dòng lệnh thì vào Cloudflare: Workers & Pages → phan-bo-thu-thuat-mat → Settings → Variables and Secrets → Add, chọn loại **Secret**, đặt tên đúng như trên (PIN_QUAN_TRI, PIN_QUET, PIN_BAC_SI, PIN_TRUONG).
 
 ## Nên làm thêm: khoá trang bằng email (Cloudflare Access)
 

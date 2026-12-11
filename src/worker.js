@@ -1,7 +1,11 @@
 // Máy chủ cho trang "Phân bổ thời gian thủ thuật mắt" trên Cloudflare.
 // - /api/*  : lưu dữ liệu chung (D1), đồng bộ giữa các máy, đọc ảnh bằng Claude (API key của khoa).
 // - còn lại : trang tĩnh trong thư mục public/.
-// Bí mật (đặt bằng `wrangler secret put`): ANTHROPIC_API_KEY, GEMINI_API_KEY (dự phòng), APP_PIN. Tất cả tuỳ chọn.
+// Bí mật (đặt bằng `wrangler secret put` hoặc Settings > Variables and Secrets), tất cả tuỳ chọn:
+//   ANTHROPIC_API_KEY, GEMINI_API_KEY (dự phòng)
+//   Mã PIN theo vai trò: PIN_QUAN_TRI (sửa tất cả, gồm Cài đặt), PIN_QUET (điều dưỡng quét: lịch ca, phòng khám),
+//   PIN_BAC_SI (bác sĩ: giờ bận), PIN_TRUONG (điều dưỡng trưởng: chấm công). APP_PIN cũ = PIN_QUAN_TRI.
+//   Mọi vai trò đều xem được hết; chỉ được lưu phần của mình. Không đặt PIN nào thì ai cũng sửa được.
 import Anthropic from "@anthropic-ai/sdk";
 
 const json = (o, status = 200) =>
@@ -19,6 +23,18 @@ const IMG_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]
 let lastT = 0;
 const stamp = () => { const t = Date.now() * 1000; lastT = t > lastT ? t : lastT + 1; return lastT; };
 
+const PIN_ROLES = [["PIN_QUAN_TRI", "admin"], ["APP_PIN", "admin"], ["PIN_QUET", "quet"], ["PIN_BAC_SI", "bacsi"], ["PIN_TRUONG", "truong"]];
+// Phần dữ liệu mỗi vai trò được lưu (tiền tố đường dẫn). admin: tất cả.
+const CAN_WRITE = { quet: ["day/", "room/"], bacsi: ["av/"], truong: ["att/"] };
+function roleOf(req, env) {
+  const set = PIN_ROLES.filter(([k]) => env[k]);
+  if (!set.length) return "admin";
+  const pin = req.headers.get("x-pin") || "";
+  for (const [k, role] of set) if (samePin(pin, env[k])) return role;
+  return null;
+}
+const mayWrite = (role, p) => role === "admin" || (CAN_WRITE[role] || []).some((pre) => p.startsWith(pre));
+
 function samePin(a, b) {
   if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
   let x = 0;
@@ -32,11 +48,12 @@ export default {
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
     const route = url.pathname.slice(5);
 
-    if (env.APP_PIN && !samePin(req.headers.get("x-pin") || "", env.APP_PIN)) return json({ error: "pin" }, 401);
+    const role = roleOf(req, env);
+    if (!role) return json({ error: "pin" }, 401);
 
     try {
       if (route === "ping" && req.method === "GET")
-        return json({ ok: true, ai: !!(env.ANTHROPIC_API_KEY || env.GEMINI_API_KEY), pin: !!env.APP_PIN });
+        return json({ ok: true, ai: !!(env.ANTHROPIC_API_KEY || env.GEMINI_API_KEY), pin: PIN_ROLES.some(([k]) => env[k]), role });
 
       if (route === "doc" && req.method === "GET") {
         const p = url.searchParams.get("p");
@@ -71,6 +88,7 @@ export default {
         if (text.length > MAX_DOC) return json({ error: "too_big" }, 413);
         const body = JSON.parse(text);
         if (!okPath(body.p)) return json({ error: "path" }, 400);
+        if (!mayWrite(role, body.p)) return json({ error: "role" }, 403);
         const d = body.d == null ? null : JSON.stringify(body.d);
         const t = stamp();
         await env.DB.prepare(
