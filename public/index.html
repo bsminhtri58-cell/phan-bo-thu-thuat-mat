@@ -288,7 +288,7 @@ body.locked .tabs{display:none}
  </section>
  <section class="part">
   <h2>Giờ làm theo buổi</h2>
-  <div class="row"><label>Sáng từ<input type="time" id="am1"></label><label>đến<input type="time" id="am2"></label><label>Chiều từ<input type="time" id="pm1"></label><label>đến<input type="time" id="pm2"></label><label>Nghỉ giữa 2 ca (phút)<input type="number" id="gap" min="0" max="30" style="width:110px"></label></div>
+  <div class="row"><label>Sáng từ<input type="time" id="am1"></label><label>đến<input type="time" id="am2"></label><label>Chiều từ<input type="time" id="pm1"></label><label>đến<input type="time" id="pm2"></label><label>Nghỉ giữa 2 ca (phút)<input type="number" id="gap" min="1" max="30" style="width:110px"></label></div>
   <p class="hint">Khoảng giữa buổi sáng và buổi chiều là giờ nghỉ trưa, không xếp ca.</p>
  </section>
  <section class="part">
@@ -324,7 +324,7 @@ function baseCat(){
  T35.forEach((t,i)=>{if(!used.has(i+1))out.push({id:'p'+(i+1),code:'',name:t[0],cat:t[1],min:t[2],max:t[3],def:t[2],mach:'',ok:true,hasM:false,ref:i+1})});
  return out;
 }
-const baseCfg=()=>({cat:baseCat(),mach:MACH.map(m=>({...m})),docs:DOCS.map((r,i)=>({id:'d'+(i+1),name:r[0],code:r[1],on:true})),set:{am:['06:00','11:30'],pm:['13:00','17:00'],gap:0}});
+const baseCfg=()=>({cat:baseCat(),mach:MACH.map(m=>({...m})),docs:DOCS.map((r,i)=>({id:'d'+(i+1),name:r[0],code:r[1],on:true})),set:{am:['06:00','11:30'],pm:['13:00','17:00'],gap:1}});
 /* Ký hiệu chấm công */
 const CODES=[['X','Đi làm'],['T','Trực ngày thường'],['C','Trực thứ 7, CN'],['LE','Trực lễ'],['RT','Ra trực'],['P','Nghỉ phép'],['O','Ốm','Ô'],['CT','Công tác'],['H','Học, họp'],['NB','Nghỉ bù']];
 const ROOMS=[['r209','Phòng khám 209'],['r14','Phòng khám 14'],['rdv','Phòng khám dịch vụ']];
@@ -468,10 +468,12 @@ const mLabel=mu=>{if(!mu)return'';const[id,n]=mu.split('#'),m=M(id);if(!m)return
 function units(mid){const m=M(mid);if(!m)return[];return Array.from({length:Math.max(1,+m.qty||1)},(_,i)=>mid+'#'+(i+1))}
 
 /* ======== Xếp lịch ======== */
+/* Ca sau bắt đầu sau ca trước ít nhất GAP phút (tối thiểu 1): 10:00–10:10 thì ca kế 10:11 */
+const GAP=()=>Math.max(1,+S().gap||0);
 function ints(rows,f){return rows.filter(f).map(r=>[toM(r.start),toM(r.start)+(+r.dur)]).filter(x=>x[0]!=null&&!isNaN(x[1]))}
 function options(e,placed){
  const p=P(e.pc),dur=+e.dur;if(!dur)return[];
- const g=+S().gap||0,[b1,b2]=brk();
+ const g=GAP(),[b1,b2]=brk();
  let floor=toM(e.at)??0;if(cur===today())floor=Math.max(floor,Math.ceil(nowM()/5)*5);
  const docs=e.pin?[D(e.doc)].filter(free):CFG.docs.filter(free),us=p.mach?units(p.mach):[''];
  const load={};placed.forEach(r=>{if(r.doc)load[r.doc]=(load[r.doc]||0)+(+r.dur||0)});
@@ -492,7 +494,7 @@ function options(e,placed){
 }
 function place(e,placed){const o=options(e,placed)[0];return o?{doc:o.doc,mu:o.mu,start:o.start}:null}
 function check(){
- const rows=ROWS,iss=new Map(rows.map(e=>[e.id,[]])),[b1,b2]=brk();
+ const rows=ROWS,iss=new Map(rows.map(e=>[e.id,[]])),[b1,b2]=brk(),g=GAP();
  rows.forEach((a,i)=>{
   const p=P(a.pc),list=iss.get(a.id),d=D(a.doc);
   if(p.hasM&&!p.ok)list.push(['w',p.mach?'Máy chưa được chọn cho dịch vụ này':'Chưa có máy phù hợp']);
@@ -508,7 +510,7 @@ function check(){
   if(s<dStart(d)||en>dEnd(d))list.push(['n','Ngoài giờ làm']);
   if(b1!=null&&b2>b1&&s<b2&&en>b1)list.push(['n','Trùng giờ nghỉ trưa']);
   for(let j=i+1;j<rows.length;j++){const b=rows[j],bs=toM(b.start);if(bs==null||!+b.dur)continue;const be=bs+(+b.dur);
-   if(s<be&&bs<en){
+   if(s<be+g&&bs<en+g){
     const pair=t=>{list.push(['w',t+' với dòng '+(j+1)]);iss.get(b.id).push(['w',t+' với dòng '+(i+1)])};
     if(a.doc&&a.doc===b.doc)pair('Trùng giờ BS');
     if(a.mu&&a.mu===b.mu)pair('Trùng máy');
