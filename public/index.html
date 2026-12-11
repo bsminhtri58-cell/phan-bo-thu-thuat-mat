@@ -161,6 +161,8 @@ textarea{width:100%;resize:vertical;line-height:1.4}
 .qg>span{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
 .qg>div{display:flex;flex-wrap:wrap;gap:8px}
 .qg button{min-height:44px;border-radius:22px;padding:8px 14px;font-size:15px}
+.qtop>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.qtop button{min-height:60px;font-size:17px;font-weight:700;border-radius:14px}
+.qmore>summary{cursor:pointer;color:var(--mute);font-size:14px;padding:6px 0}.qmore .qg{margin-top:8px}
 .qg button[aria-pressed=true]{background:var(--blue);color:#fff;border-color:var(--blue)}
 .qg button[aria-pressed=true]::before{content:"✓ "}
 .lnk{background:none;border:0;color:var(--blue);text-decoration:underline;min-height:32px;padding:0 4px;cursor:pointer}
@@ -540,13 +542,19 @@ function rDocSel(){
  const v=$('#fdoc').value;$('#fdoc').innerHTML=o;$('#fdoc').value=free(D(v))?v:'';
 }
 const useM=p=>!!p.mach;
-const SHORT={'14.0243.0015':'OCT bán phần sau','14.0242.0015':'OCT bán phần trước','14.0248.0864':'OCT đĩa thị 3D','14.0294.0015':'Chụp Angiography','14.0244.0015':'Chụp màu đáy mắt','03.1700.0849':'Soi đáy mắt 3 gương','03.0152.0849':'Soi đáy mắt cấp cứu','03.1699.0849':'Soi đáy mắt trực tiếp','14.0032':'Laser YAG mở bao sau','14.0025':'Laser mống mắt chu biên','14.0005.0815':'Phaco ± IOL','03.1527.0815':'Phaco ± IOL (03.1527)','03.1526.0815':'Phaco mắt độc nhất','03.1559.0815':'Phaco + cắt dịch kính','14.0045.0832':'Phaco + femtosecond'};
+const SHORT={'14.0243.0015':'OCT bán phần sau','14.0242.0015':'OCT bán phần trước','14.0248.0864':'OCT đĩa thị 3D','14.0294.0015':'Chụp Angiography','14.0244.0015':'Đáy mắt không huỳnh quang','03.1700.0849':'Soi đáy mắt 3 gương','03.0152.0849':'Soi đáy mắt cấp cứu','03.1699.0849':'Soi đáy mắt trực tiếp','14.0032':'Laser YAG mở bao sau','14.0025':'Laser mống mắt chu biên','14.0005.0815':'Phaco ± IOL','03.1527.0815':'Phaco ± IOL (03.1527)','03.1526.0815':'Phaco mắt độc nhất','03.1559.0815':'Phaco + cắt dịch kính','14.0045.0832':'Phaco + femtosecond'};
 const MSHORT={m1:'Sinh hiển vi',m2:'Máy OCT',m3:'Máy chụp đáy mắt CR-2',m4:'Phaco',m5:'Laser YAG'};
 const sName=p=>p.short||SHORT[p.code]||(p.name.length>34?p.name.slice(0,32)+'…':p.name);
+const TOPQ=['14.0243.0015','14.0244.0015','14.0025','14.0032'];
 function rQuick(){const sel=new Set(pend.map(x=>x.pc)),g={};
  for(const p of CFG.cat.filter(useM))(g[p.mach]=g[p.mach]||[]).push(p);
  const ord=['m2','m3','m5','m1','m4'],ks=Object.keys(g).sort((a,b)=>((ord.indexOf(a)+1)||99)-((ord.indexOf(b)+1)||99));
- $('#quick').innerHTML=ks.map(m=>`<div class="qg"><span>${esc(MSHORT[m]||(M(m)||{}).name||'')}</span><div>${g[m].map(p=>`<button type="button" data-q="${esc(p.id)}" aria-pressed="${sel.has(p.id)}" title="${esc((p.code?p.code+' · ':'')+p.name)}">${esc(sName(p))}</button>`).join('')}</div></div>`).join('');
+ const btn=p=>`<button type="button" data-q="${esc(p.id)}" aria-pressed="${sel.has(p.id)}" title="${esc((p.code?p.code+' · ':'')+p.name)}">${esc(sName(p))}</button>`;
+ /* 4 dịch vụ hay làm nhất đưa lên đầu, nút to; các dịch vụ khác gói lại */
+ const top=TOPQ.map(c=>CFG.cat.find(p=>p.code===c&&useM(p))).filter(Boolean),tid=new Set(top.map(p=>p.id));
+ const rest=ks.map(m=>[m,g[m].filter(p=>!tid.has(p.id))]).filter(([,a])=>a.length),openRest=rest.some(([,a])=>a.some(p=>sel.has(p.id)));
+ $('#quick').innerHTML=(top.length?`<div class="qg qtop"><span>Hay dùng</span><div>${top.map(btn).join('')}</div></div>`:'')+
+  `<details class="qmore" ${openRest||!top.length?'open':''}><summary>Dịch vụ khác (ít dùng)</summary>${rest.map(([m,a])=>`<div class="qg"><span>${esc(MSHORT[m]||(M(m)||{}).name||'')}</span><div>${a.map(btn).join('')}</div></div>`).join('')}</details>`;
  $('#qclr').hidden=!pend.length}
 const catOpts=v=>'<option value="">Không khớp, chọn dịch vụ…</option>'+CFG.cat.filter(p=>useM(p)||p.id===v).map(p=>`<option value="${esc(p.id)}" ${p.id===v?'selected':''}>${esc((p.code?p.code+' · ':'')+p.name)}</option>`).join('');
 function rPend(){
