@@ -261,7 +261,7 @@ body.locked .tabs{display:none}
   <div class="row"><label>Tháng<input type="month" id="mon"></label><button id="ccopy">Sao chép bảng</button></div>
  </div>
  <div class="card" style="margin-bottom:14px">
-  <div class="row"><label class="pri" style="display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border-radius:8px;background:var(--blue);color:#fff;font-size:16px;font-weight:500;cursor:pointer">Chụp / chọn ảnh bảng chấm công<input type="file" id="ccfile" accept="image/*" capture="environment" hidden></label><button id="ccocr" disabled>Đọc và điền</button><button id="ccstop" hidden>Dừng</button><span class="ok" id="ccname"></span></div>
+  <div class="row"><label class="pri" style="display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border-radius:8px;background:var(--blue);color:#fff;font-size:16px;font-weight:500;cursor:pointer">Chụp / chọn ảnh bảng chấm công<input type="file" id="ccfile" accept="image/*" capture="environment" hidden></label><button id="ccocr" disabled>Đọc và điền</button><label style="display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--soft);font-size:16px;font-weight:500;cursor:pointer">Gửi file Excel (.xlsx, .csv)<input type="file" id="ccxls" accept=".xlsx,.csv,.tsv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden></label><button id="ccstop" hidden>Dừng</button><span class="ok" id="ccname"></span></div>
   <p class="hint" id="ccmsg">AI (Claude) đọc ảnh bảng chấm công của tháng đang chọn, rồi hiện kết quả để kiểm tra trước khi điền. Chỉ ghi đè những ô đọc được.</p>
   <details class="free" id="ccfree"><summary>Cách miễn phí khi AI hết lượt</summary>
    <div class="row" style="margin-top:10px"><button id="cctocr" disabled>Đọc ảnh trên máy</button></div>
@@ -959,6 +959,30 @@ function ccParse(txt){const[y,m]=mon.split('-').map(Number),n=new Date(y,m,0).ge
    const o={};if(a)o.s=a;if(c)o.c=c;if(o.s||o.c){d[i+1]=o;cells+=(o.s?1:0)+(o.c?1:0)}}
   if(Object.keys(d).length)ccRes[doc.id]=d}
  ccShow(cells,'')}
+/* ---- File Excel: đọc .xlsx ngay trên máy (không gửi đi đâu), rồi dùng bộ đọc bảng dán ---- */
+async function unzipXlsx(buf){const v=new DataView(buf),u8=new Uint8Array(buf);let e=-1;for(let i=buf.byteLength-22;i>=Math.max(0,buf.byteLength-65600);i--)if(v.getUint32(i,true)===0x06054b50){e=i;break}
+ if(e<0)throw new Error('zip');const n=v.getUint16(e+10,true);let p=v.getUint32(e+16,true);const files={};
+ for(let k=0;k<n;k++){if(v.getUint32(p,true)!==0x02014b50)break;const meth=v.getUint16(p+10,true),cs=v.getUint32(p+20,true),nl=v.getUint16(p+28,true),xl=v.getUint16(p+30,true),cl=v.getUint16(p+32,true),off=v.getUint32(p+42,true);
+  const name=new TextDecoder().decode(u8.subarray(p+46,p+46+nl));p+=46+nl+xl+cl;
+  if(!/^xl\/(sharedStrings\.xml|workbook\.xml|_rels\/workbook\.xml\.rels|worksheets\/[^/]+\.xml)$/.test(name))continue;
+  const lo=off+30+v.getUint16(off+26,true)+v.getUint16(off+28,true),raw=u8.subarray(lo,lo+cs);
+  files[name]=meth===0?new TextDecoder().decode(raw):await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()}
+ return files}
+async function xlsxRows(file){const f=await unzipXlsx(await file.arrayBuffer()),X=t=>new DOMParser().parseFromString(t,'application/xml');
+ const ss=f['xl/sharedStrings.xml']?[...X(f['xl/sharedStrings.xml']).getElementsByTagName('si')].map(si=>[...si.getElementsByTagName('t')].map(t=>t.textContent).join('')):[];
+ let sheet=Object.keys(f).filter(k=>k.startsWith('xl/worksheets/')).sort()[0];
+ try{const wb=X(f['xl/workbook.xml']),first=wb.getElementsByTagName('sheet')[0],rid=first.getAttribute('r:id')||first.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');
+  const rel=[...X(f['xl/_rels/workbook.xml.rels']).getElementsByTagName('Relationship')].find(r=>r.getAttribute('Id')===rid);if(rel){const t='xl/'+rel.getAttribute('Target').replace(/^\/?xl\//,'').replace(/^\//,'');if(f[t])sheet=t}}catch(_){}
+ if(!sheet)throw new Error('sheet');const col=r=>{let n=0;for(const ch of r.replace(/\d+/g,''))n=n*26+ch.charCodeAt(0)-64;return n-1};
+ return[...X(f[sheet]).getElementsByTagName('row')].map(row=>{const out=[];for(const c of row.getElementsByTagName('c')){const t=c.getAttribute('t'),vv=c.getElementsByTagName('v')[0]?.textContent??'';
+  const val=t==='s'?(ss[+vv]??''):t==='inlineStr'?[...c.getElementsByTagName('t')].map(x=>x.textContent).join(''):vv;out[col(c.getAttribute('r')||'A')]=String(val).replace(/[\t\r\n]+/g,' ').trim()}
+  return Array.from(out,x=>x??'')})}
+$('#ccxls').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;$('#ccmsg').className='hint';$('#ccmsg').textContent='Đang đọc file '+file.name+'…';
+ try{let txt;if(/\.xlsx$/i.test(file.name)){const rows=await xlsxRows(file);txt=rows.map(r=>r.join('\t')).join('\n')}
+  else if(/\.xls$/i.test(file.name))throw Object.assign(new Error('xls'),{code:'xls'});
+  else{txt=await file.text();if(!txt.includes('\t'))txt=txt.split(/\r?\n/).map(l=>l.split(/[;,](?=(?:[^"]*"[^"]*")*[^"]*$)/).map(x=>x.replace(/^"|"$/g,'').trim()).join('\t')).join('\n')}
+  $('#ccpaste').value=txt;ccParse(txt)}
+ catch(err){$('#ccmsg').className='warn';$('#ccmsg').textContent=err?.code==='xls'?'File .xls kiểu cũ: mở bằng Excel, chọn Lưu thành (Save As) .xlsx rồi gửi lại, hoặc bôi đen bảng, sao chép và dán vào ô bên dưới.':'Không đọc được file này. Hãy mở bằng Excel, bôi đen bảng, sao chép và dán vào ô «Dán bảng» bên dưới.';$('#ccfree').open=true}};
 $('#ccparse').onclick=()=>{const t=$('#ccpaste').value;if(!t.trim()){toast('Dán bảng vào ô trước');return}ccParse(t)};
 $('#cctocr').onclick=async()=>{if(!ccImg)return;$('#cctocr').disabled=true;$('#ccmsg').className='hint';
  try{const t=await tess(ccImg,x=>$('#ccmsg').textContent=x);$('#ccpaste').value=t.trim();ccParse(t)}
