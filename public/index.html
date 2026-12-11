@@ -493,7 +493,7 @@ function ints(rows,f){return rows.filter(f).map(r=>[toM(r.start),toM(r.start)+(+
 function options(e,placed){
  const p=P(e.pc),dur=+e.dur;if(!dur)return[];
  const g=GAP(),[b1,b2]=brk();
- let floor=toM(e.at)!=null?toM(e.at)+1:0;if(cur===today())floor=Math.max(floor,Math.ceil(nowM()/5)*5);
+ let floor=toM(e.at)!=null?toM(e.at)+1:0;if(toM(e.from)!=null)floor=Math.max(floor,toM(e.from));else if(cur===today())floor=Math.max(floor,Math.ceil(nowM()/5)*5);
  const docs=e.pin?[D(e.doc)].filter(free):CFG.docs.filter(free),us=p.mach?units(p.mach):[''];
  const load={};placed.forEach(r=>{if(r.doc)load[r.doc]=(load[r.doc]||0)+(+r.dur||0)});
  const pat=ints(placed,r=>r.pid===e.pid),out=[];
@@ -633,7 +633,7 @@ async function saveDraft(){if(saving||!draft)return;saving=true;const b=$('#dsav
  try{if(ST===CFST)await CFST.poll();
   const key=()=>draft.items.map(it=>[it.e.doc,it.e.mu,it.e.start].join('|')).join(';');const k0=key();compute();
   if(key()!==k0){rDraft();$('#fmsg').textContent='Máy khác vừa lưu ca vào cùng khung giờ. Giờ, máy hoặc bác sĩ đã được xếp lại: kiểm tra rồi bấm «Lưu vào lịch» lần nữa.';$('#fmsg').className='warn';return}
-  const n=draft.items.length;for(const it of draft.items){if(it.want)it.e.pin=true;saveRow(it.e)}ROWS=[...ROWS,...draft.items.map(it=>it.e)];const who=draft.pn||draft.pid;draft=null;rDraft();renderAll();
+  const n=draft.items.length;for(const it of draft.items){if(it.want)it.e.pin=true;if(it.e.from){it.e.fix=true;delete it.e.from}saveRow(it.e)}ROWS=[...ROWS,...draft.items.map(it=>it.e)];const who=draft.pn||draft.pid;draft=null;rDraft();renderAll();
   $('#fmsg').textContent=`Đã lưu ${n} dịch vụ của ${who} vào lịch.`;$('#fmsg').className='ok';toast('Đã lưu vào dòng thời gian')}
  finally{saving=false;const b2=$('#dsave');if(b2){b2.disabled=false;b2.textContent='Lưu vào lịch'}}}
 const lexLt=(a,b)=>{for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]<b[i];return false};
@@ -656,14 +656,17 @@ function rDraft(){
  $('#res').hidden=false;
  $('#res').innerHTML=`<b>${esc(draft.pn||draft.pid)}</b>${draft.pid&&draft.pn&&draft.pid!==draft.pn?` · ${esc(draft.pid)}`:''}<span class="ok"> · chọn bác sĩ cho từng dịch vụ rồi bấm Lưu</span><ol>${draft.items.map((it,i)=>{const e=it.e,p=P(e.pc);
   const sel=it.opts.length?`<select data-k="${i}" aria-label="Chọn bác sĩ" style="width:100%;margin-top:4px">${it.opts.map((o,j)=>`<option value="${esc(o.doc)}" ${o.doc===e.doc?'selected':''}>${esc(`${o.start}–${toT(o.t+(+e.dur))} · ${dn(D(o.doc))}${j===0?' · sớm nhất':''}${o.over?' · quá giờ làm':''}`)}</option>`).join('')}</select>`:`<br><span class="warn">${e.dur===''?'Chưa có thời gian chuẩn':'Không còn BS rảnh'}</span>`;
-  return`<li><b>${esc(p.name)}</b>${p.code?' <span class="ok">'+esc(p.code)+'</span>':''}${e.mu?`<br><span class="ok">Máy: ${esc(mLabel(e.mu))}</span>`:''}<br><span class="ok">${it.opts.length} bác sĩ có thể làm</span>${sel}</li>`}).join('')}</ol>
+  return`<li><b>${esc(p.name)}</b>${p.code?' <span class="ok">'+esc(p.code)+'</span>':''}${e.mu?`<br><span class="ok">Máy: ${esc(mLabel(e.mu))}</span>`:''}<br><span class="ok">${it.opts.length} bác sĩ có thể làm</span>${sel}
+  ${it.opts.length?`<div class="row" style="margin-top:6px;align-items:center;gap:8px"><label style="display:flex;align-items:center;gap:6px;color:var(--ink)">Giờ làm<input type="time" data-t="${i}" value="${esc(e.start||'')}" style="width:120px"></label>${e.from?`<span class="${e.start&&e.start!==e.from?'warn':'ok'}">${e.start&&e.start!==e.from?`${esc(e.from)} bị trùng, dời sang ${esc(e.start)}`:'giờ chỉnh tay, giữ khi lưu'}</span><button type="button" class="x" data-a="tauto" data-i="${i}">Để tự xếp</button>`:'<span class="ok">sửa nếu bác sĩ đang làm việc khác</span>'}</div>`:''}</li>`}).join('')}</ol>
   <div class="row" style="margin-top:10px"><button class="pri" id="dsave">Lưu vào lịch</button><button id="dcancel">Huỷ</button></div>`;
 }
-$('#res').addEventListener('change',e=>{const k=e.target.dataset.k;if(k==null||!draft)return;draft.items[+k].want=e.target.value;compute();rDraft();renderAll()});
+$('#res').addEventListener('change',e=>{if(e.target.dataset.t!=null&&draft){const it=draft.items[+e.target.dataset.t];it.e.from=e.target.value||'';if(!it.e.from)delete it.e.from;compute();rDraft();renderAll();return}
+ const k=e.target.dataset.k;if(k==null||!draft)return;draft.items[+k].want=e.target.value;compute();rDraft();renderAll()});
 $('#res').addEventListener('click',e=>{
+ {const b=e.target.closest('button[data-a=tauto]');if(b&&draft){delete draft.items[+b.dataset.i].e.from;compute();rDraft();renderAll();return}}
  if(e.target.id==='dcancel'){draft=null;rDraft();renderAll()}
  if(e.target.id==='dsave'&&draft){saveDraft();return}
- if(false){const n=draft.items.length;for(const it of draft.items){if(it.want)it.e.pin=true;saveRow(it.e)}ROWS=[...ROWS,...draft.items.map(it=>it.e)];const who=draft.pn||draft.pid;draft=null;rDraft();renderAll();
+ if(false){const n=draft.items.length;for(const it of draft.items){if(it.want)it.e.pin=true;if(it.e.from){it.e.fix=true;delete it.e.from}saveRow(it.e)}ROWS=[...ROWS,...draft.items.map(it=>it.e)];const who=draft.pn||draft.pid;draft=null;rDraft();renderAll();
   $('#fmsg').textContent=`Đã lưu ${n} dịch vụ của ${who} vào lịch.`;$('#fmsg').className='ok';toast('Đã lưu vào dòng thời gian')}
 });
 $('#fadd').onclick=()=>{
