@@ -222,7 +222,7 @@ body.locked .tabs{display:none}
    </div>
    <div class="row" style="margin-top:10px">
     <label style="flex:2 1 200px">Bác sĩ thực hiện<select id="fdoc"></select></label>
-    <label style="flex:1 1 120px">Bắt đầu từ<input type="time" id="fat"></label>
+    <label style="flex:1 1 150px">Giờ chỉ định<input type="time" id="fat" title="Mặc định là giờ hiện tại; sửa nếu tờ chỉ định ghi giờ khác. Ca chỉ được xếp sau giờ này."></label>
    </div>
    <ul class="pend" id="pend"></ul>
    <div class="row" style="margin-top:12px"><button class="pri" id="fadd">Xếp máy, giờ, bác sĩ</button><button id="fclr">Làm lại</button></div>
@@ -481,7 +481,7 @@ function ints(rows,f){return rows.filter(f).map(r=>[toM(r.start),toM(r.start)+(+
 function options(e,placed){
  const p=P(e.pc),dur=+e.dur;if(!dur)return[];
  const g=GAP(),[b1,b2]=brk();
- let floor=toM(e.at)??0;if(cur===today())floor=Math.max(floor,Math.ceil(nowM()/5)*5);
+ let floor=toM(e.at)!=null?toM(e.at)+1:0;if(cur===today())floor=Math.max(floor,Math.ceil(nowM()/5)*5);
  const docs=e.pin?[D(e.doc)].filter(free):CFG.docs.filter(free),us=p.mach?units(p.mach):[''];
  const load={};placed.forEach(r=>{if(r.doc)load[r.doc]=(load[r.doc]||0)+(+r.dur||0)});
  const pat=ints(placed,r=>r.pid===e.pid),out=[];
@@ -516,6 +516,7 @@ function check(){
   if(av(d.id).now&&cur===today()){const A=av(d.id),f=toM(A.nowFrom)??0;if(en>f&&s<=nowM()+60)list.push([s<nowM()?'w':'n',`BS ${(A.nowWhy||'đang bận').toLowerCase()} từ ${A.nowFrom||''}, chưa báo xong`.replace(/\s+/g,' ')])}
   for(const b of av(d.id).busy||[]){const bs=toM(b.s),be=toM(b.e);if(bs!=null&&be>bs&&s<be&&en>bs)list.push(['w',`BS bận ${b.why||''} ${b.s}–${b.e}`.replace(/\s+/g,' ')])}
   if(s<dStart(d)||en>dEnd(d))list.push(['n','Ngoài giờ làm']);
+  if(toM(a.at)!=null&&s<=toM(a.at))list.push(['w','Thực hiện trước giờ chỉ định '+a.at]);
   if(b1!=null&&b2>b1&&s<b2&&en>b1)list.push(['n','Trùng giờ nghỉ trưa']);
   for(let j=i+1;j<rows.length;j++){const b=rows[j],bs=toM(b.start);if(bs==null||!+b.dur)continue;const be=bs+(+b.dur);
    if(s<be+g&&bs<en+g){
@@ -577,15 +578,16 @@ Việc cần làm:
 1. Đọc mã bệnh nhân (mã BN, số hồ sơ, mã y tế hoặc số vào viện) và họ tên bệnh nhân nếu có.
 2. Đọc từng dịch vụ, thủ thuật được chỉ định (bỏ qua thuốc, vật tư, tiền khám, giường).
 3. Ghép mỗi dịch vụ với đúng MỘT mục trong danh mục dưới đây: ưu tiên trùng mã BHYT, sau đó trùng nghĩa của tên. Viết tắt thường gặp: OCT, CR, YAG, LPI, SA (siêu âm), NA (nhãn áp), TL (thị lực), KX (khúc xạ). Chỉ lấy các dịch vụ có trong danh mục (dịch vụ dùng máy); dịch vụ khác trên tờ như khám, đo thị lực, đo nhãn áp thì bỏ qua, không đưa vào items. Không thêm dịch vụ không có trên tờ.
+4. Đọc giờ chỉ định (giờ ra chỉ định, giờ y lệnh, thường ghi cạnh ngày ở đầu hoặc cuối tờ) dạng HH:MM, không có thì để "".
 Danh mục (id | mã BHYT | tên):
 ${list}
 
 Chỉ trả về một JSON theo mẫu:
-{"ma_bn":"","ho_ten":"","items":[{"tren_to":"chữ đọc được trên tờ","id":"k6"}],"ghi_chu":"chỗ nào mờ, không chắc"}`;
+{"ma_bn":"","ho_ten":"","gio_chi_dinh":"HH:MM hoặc \"\"","items":[{"tren_to":"chữ đọc được trên tờ","id":"k6"}],"ghi_chu":"chỗ nào mờ, không chắc"}`;
  try{
   const r=await sample.json(prompt,{images:[img],signal:ctl.signal});
   const items=Array.isArray(r?.items)?r.items:[];
-  if(r?.ma_bn)$('#fpid').value=String(r.ma_bn);if(r?.ho_ten)$('#fpn').value=String(r.ho_ten);
+  if(r?.ma_bn)$('#fpid').value=String(r.ma_bn);if(r?.ho_ten)$('#fpn').value=String(r.ho_ten);if(r?.gio_chi_dinh)setFat(r.gio_chi_dinh);
   const valid=new Set(CFG.cat.map(p=>p.id));
   pend=items.map(x=>({read:String(x?.tren_to??''),pc:valid.has(String(x?.id))?String(x.id):''}));
   const miss=pend.filter(x=>!x.pc).length;
@@ -601,7 +603,11 @@ $('#fq').oninput=rPlist;$('#pall').onchange=rPlist;
 $('#quick').onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;const v=b.dataset.q;if(pend.some(x=>x.pc===v))pend=pend.filter(x=>x.pc!==v);else pend.push({read:'',pc:v});$('#res').hidden=true;rPend();rPlist()};
 $('#qclr').onclick=()=>{pend=[];$('#res').hidden=true;rPend();rPlist()};
 $('#plist').onchange=e=>{const v=e.target.value;if(e.target.checked)pend.push({read:'',pc:v});else pend=pend.filter(x=>x.pc!==v);rPend()};
-function resetForm(){pend=[];$('#fpid').value='';$('#fpn').value='';$('#fat').value='';$('#fq').value='';rPend();rPlist()}
+/* Giờ chỉ định: mặc định giờ hiện tại, tự cập nhật mỗi phút cho tới khi người dùng sửa hoặc quét được giờ trên tờ */
+let fatHand=false;function fatNow(){if(!fatHand)$('#fat').value=cur===today()?toT(nowM()):''}
+$('#fat').addEventListener('input',()=>{fatHand=!!$('#fat').value});setInterval(fatNow,30000);
+function setFat(v){const m=String(v||'').match(/(\d{1,2})\s*(?::|h|g|giờ|gio)\s*(\d{2})/i);if(!m||+m[1]>23||+m[2]>59)return false;$('#fat').value=String(+m[1]).padStart(2,'0')+':'+m[2];fatHand=true;return true}
+function resetForm(){pend=[];$('#fpid').value='';$('#fpn').value='';fatHand=false;fatNow();$('#fq').value='';rPend();rPlist()}
 $('#fclr').onclick=()=>{resetForm();$('#fmsg').textContent='';$('#res').hidden=true};
 let draft=null,saving=false;
 /* Lưu: lấy dữ liệu mới nhất từ máy chủ, xếp lại; nếu máy khác vừa chiếm giờ thì báo để kiểm tra lại, không lưu đè. */
@@ -895,13 +901,14 @@ function matchText(txt){
  for(let i=0;i<lines.length;i++){const a=best(lines[i]),b=i+1<lines.length?best(lines[i]+' '+lines[i+1]):{s:0};
   const nx=i+1<lines.length?best(lines[i+1]):{s:0},use=a.s>=0.6?a:(b.s>=0.6&&nx.s<0.6?b:a);if(use.s<0.6||!use.p)continue;if(use===b)i++;
   if(!seen.has(use.p.id)){seen.add(use.p.id);out.push({read:use===b?lines[i-1]+' '+lines[i]:lines[i],pc:use.p.id})}}
- let pid='',pn='';
+ let pid='',pn='',at='';
  for(const l of lines){const v=nv(l);
+  if(!at&&/(chi dinh|y lenh|ngay|gio)/.test(v)){const m=l.match(/\b([01]?\d|2[0-3])\s*(?::|h|g|giờ)\s*([0-5]\d)\b/i);if(m)at=m[1]+':'+m[2]}
   if(!pn){const m=v.match(/(ho va ten|ho ten|ten benh nhan|ten nguoi benh)/);if(m){const t=(l.split(/[:：]/)[1]||'').trim();if(t)pn=t.replace(/\s{2,}.*/,'').replace(/[\s.,;]*(tuổi|tuoi|năm sinh|nam sinh|ns|giới|gioi|sinh ngày)\b.*$/i,'').replace(/[\s.,;]+$/,'').trim()}}
   if(!pid){const m=v.match(/(ma (bn|benh nhan|nb|y te|ho so)|so ho so|so vao vien|pid)\s*:?\s*([a-z0-9.\-\/]{4,})/);if(m)pid=m[3].toUpperCase()}}
- return{items:out,pid,pn}}
+ return{items:out,pid,pn,at}}
 function applyMatch(txt,src){const r=matchText(txt);
- if(r.pid&&!$('#fpid').value)$('#fpid').value=r.pid;if(r.pn&&!$('#fpn').value)$('#fpn').value=r.pn;
+ if(r.pid&&!$('#fpid').value)$('#fpid').value=r.pid;if(r.pn&&!$('#fpn').value)$('#fpn').value=r.pn;if(r.at&&!fatHand)setFat(r.at);
  pend=r.items;$('#res').hidden=true;rPend();rPlist();
  $('#tmsg').className=pend.length?'ok':'warn';
  $('#tmsg').textContent=pend.length?`${src}: khớp ${pend.length} dịch vụ. Kiểm tra lại ở khung bên cạnh, thiếu thì thêm bằng tay.`:`${src}: chưa khớp được dịch vụ nào. Sửa chữ trong ô rồi bấm «Khớp dịch vụ từ chữ», hoặc chọn bằng tay.`}
@@ -1053,9 +1060,9 @@ function route(fromData){
 }
 const SUB=$('.sub').textContent;
 $('#date').value=cur;$('#mon').value=mon;
-$('#date').onchange=e=>{cur=e.target.value||today();$('#res').hidden=true;resub();renderAll()};
+$('#date').onchange=e=>{cur=e.target.value||today();fatNow();$('#res').hidden=true;resub();renderAll()};
 addEventListener('hashchange',()=>route(false));
-resub();route(false);
+resub();route(false);fatNow();
 setInterval(()=>{if(cur===today()&&lastV==='quet')rQuet()},60000);
 
 /* ======== Khả năng của trang ======== */
