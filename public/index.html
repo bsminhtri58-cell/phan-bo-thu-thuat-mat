@@ -941,16 +941,21 @@ $('#ccprev').addEventListener('click',e=>{
  if(e.target.id==='ccapply'&&ccRes){let n=0;for(const id in ccRes){const all={...(ATT[mon]?.[id]?.d||{})};for(const day in ccRes[id]){all[day]={...(typeof all[day]==='object'?all[day]:{}),...ccRes[id][day]};n++}ATT[mon]={...(ATT[mon]||{}),[id]:{d:all}};write(`att/${mon}/d/${id}`,{d:all})}
   ccRes=null;$('#ccprev').innerHTML='';$('#ccmsg').className='ok';$('#ccmsg').textContent=`Đã cập nhật ${n} ngày vào bảng. Kiểm tra lại và sửa ô sai bằng tay.`;cfCheck();renderAll()}
 });
-function ccParse(txt){const[y,m]=mon.split('-').map(Number),n=new Date(y,m,0).getDate();ccRes={};let cells=0;
- const docs=CFG.docs.filter(d=>d.on);let hd=-1;
- for(const raw of String(txt).split(/\r?\n/)){const c=raw.split('\t').map(x=>x.trim());const j=c.findIndex((x,k)=>/^0?1( ?[sS])?$/.test(x)&&/^(0?1 ?[cC]|0?2( ?[sS])?)$/.test(c[k+1]||''));if(j>=0){hd=j;break}}
+function ccParse(txt){
+ /* Bảng xuất từ phần mềm chấm công (cột N1…N31, THANGCC, NAMCC): tự chọn đúng tháng */
+ {const L=String(txt).split(/\r?\n/),H=(L[0]||'').split('\t').map(x=>x.trim().toUpperCase()),im=H.indexOf('THANGCC'),iy=H.indexOf('NAMCC');
+  if(im>=0&&iy>=0)for(const l of L.slice(1)){const c=l.split('\t'),mm=+c[im],yy=+c[iy];if(mm>=1&&mm<=12&&yy>2000){const v=yy+'-'+pad(mm);if(v!==mon){mon=v;$('#mon').value=v;resub();renderAll();toast('Đã chuyển sang tháng '+mm+'/'+yy+' theo file')}break}}}
+ const[y,m]=mon.split('-').map(Number),n=new Date(y,m,0).getDate();ccRes={};let cells=0;
+ const docs=CFG.docs.filter(d=>d.on);let hd=-1,hdHalf=false,hrow=null;
+ for(const raw of String(txt).split(/\r?\n/)){const c=raw.split('\t').map(x=>x.trim());const j=c.findIndex((x,k)=>/^[nN]?0?1( ?[sS])?$/.test(x)&&/^([nN]?0?1 ?[cC]|[nN]?0?2( ?[sS])?)$/.test(c[k+1]||''));if(j>=0){hd=j;hdHalf=/[cC]$/.test(c[j+1])||/[sS]$/.test(c[j]);hrow=c.map(x=>x.toUpperCase());break}}
+ const iJob=hrow?['MACV','CHUCDANH','CHỨC DANH'].map(k=>hrow.indexOf(k)).filter(i=>i>=0):[],iName=hrow?hrow.findIndex(x=>x==='HOTEN'||/^HỌ (VÀ )?TÊN$/.test(x)):-1,extra=[];
  for(const raw of String(txt).split(/\r?\n/)){if(!raw.trim())continue;const tab=raw.includes('\t');const cs=tab?raw.split('\t').map(x=>x.trim()):raw.trim().split(/\s+/);
   let doc=null,at=-1;
   cs.forEach((c,i)=>{const d=docs.find(d=>d.code&&c===d.code);if(d){doc=d;at=Math.max(at,i)}});
   if(!doc){const nl=nv(raw);const d=docs.find(d=>nl.includes(nv(d.name)));if(d){doc=d;if(tab)cs.forEach((c,i)=>{if(nv(c)&&nv(d.name).includes(nv(c)))at=Math.max(at,i)});else{const k=nv(d.name).split(' ').length;let j=0,run=0;for(;j<cs.length&&run<k;j++){if(nv(d.name).split(' ').includes(nv(cs[j])))run++;else run=0}at=j-1}}}
-  if(!doc)continue;
+  if(!doc){if(tab&&iName>=0&&iJob.some(i=>/bác sĩ/i.test(cs[i]||''))&&cs[iName])extra.push(cs[iName]);continue}
   let vals=cs.slice(at+1);if(!tab)vals=vals.filter(v=>/^(x|t|c|le|rt|p|o|ô|ct|h|nb|\+|-|[a-zô+]{1,2}\/[a-zô]{1,2})$/i.test(v));
-  if(tab&&hd>=0)vals=cs.slice(hd);
+  if(tab&&hd>=0)vals=cs.slice(hd,hd+(hdHalf?2*n:n));
   while(vals.length>2*n&&!vals[0])vals.shift();
   while(vals.length>n&&vals.length<2*n-1&&!vals[0])vals.shift();
   while(vals.length>2*n)vals.pop();
@@ -958,7 +963,7 @@ function ccParse(txt){const[y,m]=mon.split('-').map(Number),n=new Date(y,m,0).ge
   for(let i=0;i<n;i++){let a,c;if(halves){a=normC(vals[2*i]);c=normC(vals[2*i+1])}else{const[x,z]=String(vals[i]??'').split('/');a=normC(x);c=z===undefined?a:normC(z)}
    const o={};if(a)o.s=a;if(c)o.c=c;if(o.s||o.c){d[i+1]=o;cells+=(o.s?1:0)+(o.c?1:0)}}
   if(Object.keys(d).length)ccRes[doc.id]=d}
- ccShow(cells,'')}
+ ccShow(cells,extra.length?'Trong file có bác sĩ chưa có trong danh sách (thêm ở Cài đặt nếu cần): '+[...new Set(extra)].join(', '):'')}
 /* ---- File Excel: đọc .xlsx ngay trên máy (không gửi đi đâu), rồi dùng bộ đọc bảng dán ---- */
 async function unzipXlsx(buf){const v=new DataView(buf),u8=new Uint8Array(buf);let e=-1;for(let i=buf.byteLength-22;i>=Math.max(0,buf.byteLength-65600);i--)if(v.getUint32(i,true)===0x06054b50){e=i;break}
  if(e<0)throw new Error('zip');const n=v.getUint16(e+10,true);let p=v.getUint32(e+16,true);const files={};
