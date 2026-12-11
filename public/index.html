@@ -480,7 +480,7 @@ function busyNow(id,t){const A=av(id);if(A.now&&(toM(A.nowFrom)??0)<=t)return{wh
 function why(d){
  const o=offH(d.id);
  if(o.length===2){const a=halfTxt(d.id,'s'),b=halfTxt(d.id,'c');return a===b?a:'Nghỉ cả ngày'}
- if(o.length===1)return'Nghỉ buổi '+o[0][1]+': '+halfTxt(d.id,o[0][0]).toLowerCase();
+ if(o.length===1){const c=code(d.id,cur,o[0][0]).c;return(c==='RT'?'Ra trực':cName(c))+' buổi '+o[0][1]}
  if(av(d.id).now)return(av(d.id).nowWhy||'Đang bận')+(av(d.id).nowFrom?' từ '+av(d.id).nowFrom:'');return'';
 }
 const mLabel=mu=>{if(!mu)return'';const[id,n]=mu.split('#'),m=M(id);if(!m)return'';return m.name+(+m.qty>1?' (máy '+n+')':'')};
@@ -547,9 +547,16 @@ function saveRow(e){return write(rowPath(e),rowBody(e))}
 /* ======== 1. QUÉT ======== */
 let pend=[];
 const stLabel=d=>{const w=why(d);return w?' ('+w.toLowerCase()+')':''};
+/* Màu trong danh sách chọn bác sĩ: ra trực đỏ, nghỉ bù cam, nghỉ khác tím, đi mổ/bận đỏ đậm */
+const OFFCOL={RT:'background:#fde2dd;color:#a8281a',NB:'background:#ffe9c7;color:#8a4a00',BZ:'background:#f6d5e6;color:#8c1f5a'};
+const tNowDay=()=>cur===today()?nowM():toM(S().am[0]);
+function offAt(id,t){const c=code(id,cur,halfAt(t)).c;return OFF.has(c)?c:''}
+function optSt(id,t=tNowDay()){const c=offAt(id,t);if(cur===today()&&busyNow(id,nowM()))return OFFCOL.BZ;return c?(OFFCOL[c]||'background:#ece6f7;color:#5a3d99'):''}
+/* Chọn tay bác sĩ thực hiện: chỉ người đang làm buổi này (không nghỉ, không ra trực, không đi mổ) */
+const canDo=(d,t=tNowDay())=>free(d)&&!offAt(d.id,t)&&!(cur===today()&&busyNow(d.id,nowM()));
 function rDocSel(){
- const o='<option value="">Tự động (BS rảnh sớm nhất)</option>'+CFG.docs.filter(d=>d.on).map(d=>`<option value="${esc(d.id)}" ${free(d)?'':'disabled'}>${esc(dn(d)+stLabel(d))}</option>`).join('');
- const v=$('#fdoc').value;$('#fdoc').innerHTML=o;$('#fdoc').value=free(D(v))?v:'';
+ const o='<option value="">Tự động (BS rảnh sớm nhất)</option>'+CFG.docs.filter(d=>d.on).map(d=>`<option value="${esc(d.id)}" ${canDo(d)?'':'disabled'} style="${optSt(d.id)}">${esc(dn(d)+stLabel(d))}</option>`).join('');
+ const v=$('#fdoc').value;$('#fdoc').innerHTML=o;$('#fdoc').value=canDo(D(v))?v:'';
 }
 const useM=p=>!!p.mach;
 const SHORT={'14.0243.0015':'OCT bán phần sau','14.0242.0015':'OCT bán phần trước','14.0248.0864':'OCT đĩa thị 3D','14.0294.0015':'Chụp Angiography','14.0244.0015':'Đáy mắt không huỳnh quang','03.1700.0849':'Soi đáy mắt 3 gương','03.0152.0849':'Soi đáy mắt cấp cứu','03.1699.0849':'Soi đáy mắt trực tiếp','14.0032':'Laser YAG mở bao sau','14.0025':'Laser mống mắt chu biên','14.0005.0815':'Phaco ± IOL','03.1527.0815':'Phaco ± IOL (03.1527)','03.1526.0815':'Phaco mắt độc nhất','03.1559.0815':'Phaco + cắt dịch kính','14.0045.0832':'Phaco + femtosecond'};
@@ -714,12 +721,12 @@ function rStats(iss){
 function rTable(iss){
  const rows=ROWS;
  if(!rows.length){$('#tbl').innerHTML='<tbody><tr><td><div class="empty">Chưa có dịch vụ nào trong ngày này. Quét tờ chỉ định ở phía trên.</div></td></tr></tbody>';return}
- const docOpts=v=>'<option value="">Chưa có</option>'+CFG.docs.map(d=>`<option value="${esc(d.id)}" ${d.id===v?'selected':''} ${isOff(d.id)&&d.id!==v?'disabled':''}>${esc(d.name)}${d.on?esc(stLabel(d)):' (đã nghỉ)'}</option>`).join('');
+ const docOpts=(v,t=tNowDay())=>'<option value="">Chưa có</option>'+CFG.docs.map(d=>`<option value="${esc(d.id)}" ${d.id===v?'selected':''} ${(isOff(d.id)||offAt(d.id,t))&&d.id!==v?'disabled':''} style="${offAt(d.id,t)?optSt(d.id,t):''}">${esc(d.name)}${d.on?esc(stLabel(d)):' (đã nghỉ)'}</option>`).join('');
  $('#tbl').innerHTML='<thead><tr><th>STT</th><th>Bệnh nhân</th><th>Dịch vụ kỹ thuật</th><th>Máy</th><th>Bác sĩ thực hiện</th><th>Bắt đầu</th><th>Kết thúc</th><th>Phút</th><th>Kiểm tra</th><th></th></tr></thead><tbody>'+
  rows.map((e,i)=>{const p=P(e.pc),l=iss.get(e.id),bad=l.some(x=>x[0]==='w'),s=toM(e.start);
   return`<tr class="${bad?'bad':''}" data-i="${i}"><td class="n">${i+1}</td><td><b>${esc(e.pid)}</b><br><span class="ok">${esc(e.pn)}</span></td><td>${esc(p.name)}<br><span class="ok">${esc(p.code||'không mã')}</span> <span class="chip">${esc(p.cat||'?')}</span></td>
   <td>${e.mu?esc(mLabel(e.mu)):`<span class="ok">${p.hasM?'Chưa có máy':'Không cần máy'}</span>`}</td>
-  <td><select data-f="doc" aria-label="Bác sĩ">${docOpts(e.doc)}</select>${D(e.doc)?.code?`<br><span class="ok">Mã ${esc(D(e.doc).code)}</span>`:''}</td>
+  <td><select data-f="doc" aria-label="Bác sĩ">${docOpts(e.doc,toM(e.start)??tNowDay())}</select>${D(e.doc)?.code?`<br><span class="ok">Mã ${esc(D(e.doc).code)}</span>`:''}</td>
   <td><input type="time" data-f="start" value="${esc(e.start)}" aria-label="Bắt đầu">${e.fix?'<br><button class="x" data-a="unfix">giữ cố định · bỏ</button>':''}</td>
   <td class="n">${s!=null&&+e.dur?toT(s+(+e.dur)):''}</td>
   <td><input class="num" type="number" min="1" data-f="dur" value="${esc(e.dur)}" aria-label="Số phút"><br><span class="ok">${p.min!==''?esc(p.min)+'–'+esc(p.max):'chưa chuẩn'}</span></td>
@@ -731,7 +738,7 @@ function rRooms(){
  const tNow=cur===today()?Math.max(nowM(),toM(S().am[0])):toM(S().am[0]);
  $('#rooms').innerHTML=ROOMS.map(([k,n])=>{
   const cd=occ(k,tNow),d=D(cd),sp=segs(k);
-  const opts='<option value="">Chọn bác sĩ…</option>'+CFG.docs.filter(x=>x.on).map(x=>{const bzx=cur===today()?busyNow(x.id,nowM()):null,why=canRoom(x.id,k,tNow)||(isHC(x.id)?'Bác sĩ hành chính':'')||(bzx?bzx.why+' từ '+bzx.from:''),q=quota(x),other=ROOMS.find(([k2])=>k2!==k&&occ(k2,tNow)===x.id);return`<option value="${esc(x.id)}" ${why||other||x.id===cd?'disabled':''}>${esc(`${x.code?x.code+' · ':''}${x.name} · ${cnt(x.id)}/${q.n} ca${q.t!=='cả ngày'?' ('+q.t+')':''}${why&&!q.t.startsWith(why.toLowerCase())?' · '+why.toLowerCase():''}${other?' · đang ở '+other[1]:''}`)}</option>`}).join('');
+  const opts='<option value="">Chọn bác sĩ…</option>'+CFG.docs.filter(x=>x.on).map(x=>{const bzx=cur===today()?busyNow(x.id,nowM()):null,why=canRoom(x.id,k,tNow)||(isHC(x.id)?'Bác sĩ hành chính':'')||(bzx?bzx.why+' từ '+bzx.from:''),q=quota(x),other=ROOMS.find(([k2])=>k2!==k&&occ(k2,tNow)===x.id);return`<option value="${esc(x.id)}" ${why||other||x.id===cd?'disabled':''} style="${optSt(x.id,tNow)}">${esc(`${x.code?x.code+' · ':''}${x.name} · ${cnt(x.id)}/${q.n} ca${q.t!=='cả ngày'?' ('+q.t+')':''}${why&&!q.t.startsWith(why.toLowerCase())?' · '+why.toLowerCase():''}${other?' · đang ở '+other[1]:''}`)}</option>`}).join('');
   const q=d?quota(d):null,c=d?cnt(d.id):0;
   const bad=spans(k).flatMap(x=>HALF.filter(([h])=>{const a=toM(h==='s'?S().am[0]:S().pm[0]),b=toM(h==='s'?S().am[1]:S().pm[1]);return x.f<b&&x.t>a&&canRoom(x.d,k,a)}).map(([h,hn])=>`${D(x.d)?.name||''} ${cName(code(x.d,cur,h).c).toLowerCase()} buổi ${hn}: cần đổi người từ ${h==='s'?S().am[0]:S().pm[0]}`));
   const bz=d&&cur===today()?busyNow(d.id,nowM()):null;
