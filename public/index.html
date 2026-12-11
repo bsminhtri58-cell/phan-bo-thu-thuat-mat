@@ -618,10 +618,20 @@ async function saveDraft(){if(saving||!draft)return;saving=true;const b=$('#dsav
   const n=draft.items.length;for(const it of draft.items){if(it.want)it.e.pin=true;saveRow(it.e)}ROWS=[...ROWS,...draft.items.map(it=>it.e)];const who=draft.pn||draft.pid;draft=null;rDraft();renderAll();
   $('#fmsg').textContent=`Đã lưu ${n} dịch vụ của ${who} vào lịch.`;$('#fmsg').className='ok';toast('Đã lưu vào dòng thời gian')}
  finally{saving=false;const b2=$('#dsave');if(b2){b2.disabled=false;b2.textContent='Lưu vào lịch'}}}
+const lexLt=(a,b)=>{for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]<b[i];return false};
+/* Xếp cả tờ: ưu tiên MỘT bác sĩ làm hết các dịch vụ của bệnh nhân (nếu bác sĩ đó còn trong giờ làm), không trùng máy, không trùng giờ */
 function compute(){
- if(!draft)return;const placed=[...ROWS];
- for(const it of draft.items){const e=it.e;it.opts=options(e,placed);let o=it.opts.find(x=>x.doc===it.want)||it.opts[0];
-  if(o)Object.assign(e,{doc:o.doc,mu:o.mu,start:o.start});else Object.assign(e,{doc:e.pin?e.doc:'',mu:'',start:''});placed.push(e)}
+ if(!draft)return;
+ const plan=D0=>{const placed=[...ROWS],res=[];for(const it of draft.items){const opts=options(it.e,placed);
+   const o=(it.want&&opts.find(x=>x.doc===it.want))||(D0&&opts.find(x=>x.doc===D0&&!x.over))||opts[0]||null;
+   res.push({opts,o});placed.push({...it.e,...(o?{doc:o.doc,mu:o.mu,start:o.start}:{doc:'',mu:'',start:''})})}return res};
+ const cands=[null,...new Set(draft.items.flatMap(it=>options(it.e,[...ROWS]).map(x=>x.doc)))];
+ let best=null,bs=null;
+ for(const D0 of cands){const r=plan(D0),same=D0?r.filter(x=>x.o?.doc===D0).length:0,miss=r.filter(x=>!x.o).length,over=r.filter(x=>x.o?.over).length,
+   docs=new Set(r.filter(x=>x.o).map(x=>x.o.doc)).size,end=Math.max(0,...r.filter(x=>x.o).map(x=>x.o.t));
+   const sc=[miss,over,docs,-same,end];if(!bs||lexLt(sc,bs)){best=r;bs=sc}}
+ draft.items.forEach((it,i)=>{const{opts,o}=best[i],e=it.e;it.opts=opts;
+  if(o)Object.assign(e,{doc:o.doc,mu:o.mu,start:o.start});else Object.assign(e,{doc:e.pin?e.doc:'',mu:'',start:''})})
 }
 function rDraft(){
  if(!draft){$('#res').hidden=true;return}
