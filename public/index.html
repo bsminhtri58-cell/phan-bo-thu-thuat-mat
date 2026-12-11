@@ -444,7 +444,12 @@ const roomInts=id=>roomSpans(id).map(x=>[x.f,x.t]);
 const occ=(k,t)=>{let d='';for(const x of segs(k))if(toM(x.f)<=t)d=x.d;return d};
 const halfAt=t=>t<toM(S().pm[0])?'s':'c';
 function canRoom(id,k,t){const c=code(id,cur,halfAt(t)).c;if(!OFF.has(c))return'';if(c==='RT'&&k==='rdv')return'';return cName(c)}
-function quota(d){const full=+(d.q??(d.code==='1723'?65:85)),half=+(d.qh??(d.code==='1723'?33:43)),o=offH(d.id).filter(([h])=>code(d.id,cur,h).c!=='RT').length;return o===0?{n:full,t:'cả ngày'}:{n:half,t:o===1?'nghỉ 1 buổi':'nghỉ cả ngày'}}
+function quota(d){const full=+(d.q??(d.code==='1723'?65:85)),half=+(d.qh??(d.code==='1723'?33:43)),offs=offH(d.id),o=offs.length;
+ /* nghỉ hoặc ra trực 1 buổi: nửa định mức (43 hoặc 33); ra trực cả ngày ngồi PK dịch vụ: khám đủ */
+ if(o===0)return{n:full,t:'cả ngày'};
+ if(o===1){const[h,hn]=offs[0],c=code(d.id,cur,h).c;return{n:half,t:(c==='RT'?'ra trực':cName(c).toLowerCase())+' buổi '+hn}}
+ if(offs.every(([h])=>code(d.id,cur,h).c==='RT'))return{n:full,t:'ra trực cả ngày'};
+ return{n:half,t:'nghỉ cả ngày'}}
 const cnt=id=>+(ROOM.cnt?.[id]||0);
 const S=()=>CFG.set;
 const brk=()=>[toM(S().am[1]),toM(S().pm[0])];
@@ -718,7 +723,7 @@ function rRooms(){
  const tNow=cur===today()?Math.max(nowM(),toM(S().am[0])):toM(S().am[0]);
  $('#rooms').innerHTML=ROOMS.map(([k,n])=>{
   const cd=occ(k,tNow),d=D(cd),sp=segs(k);
-  const opts='<option value="">Chọn bác sĩ…</option>'+CFG.docs.filter(x=>x.on).map(x=>{const why=canRoom(x.id,k,tNow),q=quota(x),other=ROOMS.find(([k2])=>k2!==k&&occ(k2,tNow)===x.id);return`<option value="${esc(x.id)}" ${why||other||x.id===cd?'disabled':''}>${esc(`${x.code?x.code+' · ':''}${x.name} · ${cnt(x.id)}/${q.n} ca${why?' · '+why.toLowerCase():''}${other?' · đang ở '+other[1]:''}`)}</option>`}).join('');
+  const opts='<option value="">Chọn bác sĩ…</option>'+CFG.docs.filter(x=>x.on).map(x=>{const why=canRoom(x.id,k,tNow),q=quota(x),other=ROOMS.find(([k2])=>k2!==k&&occ(k2,tNow)===x.id);return`<option value="${esc(x.id)}" ${why||other||x.id===cd?'disabled':''}>${esc(`${x.code?x.code+' · ':''}${x.name} · ${cnt(x.id)}/${q.n} ca${q.t!=='cả ngày'?' ('+q.t+')':''}${why&&!q.t.startsWith(why.toLowerCase())?' · '+why.toLowerCase():''}${other?' · đang ở '+other[1]:''}`)}</option>`}).join('');
   const q=d?quota(d):null,c=d?cnt(d.id):0;
   const bad=spans(k).flatMap(x=>HALF.filter(([h])=>{const a=toM(h==='s'?S().am[0]:S().pm[0]),b=toM(h==='s'?S().am[1]:S().pm[1]);return x.f<b&&x.t>a&&canRoom(x.d,k,a)}).map(([h,hn])=>`${D(x.d)?.name||''} ${cName(code(x.d,cur,h).c).toLowerCase()} buổi ${hn}: cần đổi người từ ${h==='s'?S().am[0]:S().pm[0]}`));
   const bz=d&&cur===today()?busyNow(d.id,nowM()):null;
