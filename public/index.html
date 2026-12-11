@@ -269,7 +269,7 @@ body.locked .tabs{display:none}
  </div>
  <div class="pal" id="pal" role="toolbar" aria-label="Ký hiệu chấm công"></div>
  <div class="scroll"><table class="cc" id="cc"></table></div>
- <p class="hint">Chọn ký hiệu rồi bấm vào ô S (sáng) hoặc C (chiều) để chấm; bật «Cả ngày» để chấm cả hai buổi một lần. Ngày sau ngày trực (T) tự hiện «RT» mờ ở cả hai buổi và bác sĩ không được chọn; chấm «X» đè lên nếu bác sĩ vẫn đi làm buổi đó. Buổi có RT, P, Ô, CT, H, NB không được xếp ca. Công tính 0,5 mỗi buổi X.</p>
+ <p class="hint">Chọn ký hiệu rồi bấm vào ô S (sáng) hoặc C (chiều) để chấm; bật «Cả ngày» để chấm cả hai buổi một lần. Ngày sau trực không tự chuyển thành ra trực: buổi nào bác sĩ ra trực thì chấm «RT» cho buổi đó. Buổi có RT, P, Ô, CT, H, NB không được xếp ca. Công tính 0,5 mỗi buổi X.</p>
 </div></section>
 
 <!-- ============ CÀI ĐẶT ============ -->
@@ -440,7 +440,7 @@ const S=()=>CFG.set;
 const brk=()=>[toM(S().am[1]),toM(S().pm[0])];
 const halfInt=h=>h==='s'?[0,toM(S().am[1])]:[toM(S().pm[0]),1440];
 function att(id,date,h){const m=date.slice(0,7),d=String(+date.slice(8));const v=ATT[m]?.[id]?.d?.[d];return(v&&typeof v==='object'?v[h]:'')||''}
-function code(id,date,h){const c=att(id,date,h);if(c)return{c,auto:false};const y=addD(date,-1);if(att(id,y,'s')==='T'||att(id,y,'c')==='T')return{c:'RT',auto:true};return{c:'',auto:false}}
+function code(id,date,h){return{c:att(id,date,h)||'',auto:false}} /* Ra trực chỉ tính khi điều dưỡng trưởng chấm RT, không tự sinh sau ngày trực */
 const offH=(id,date=cur)=>HALF.filter(([h])=>OFF.has(code(id,date,h).c));
 const isOff=(id,date=cur)=>offH(id,date).length===2;
 const offInts=id=>offH(id).map(([h])=>halfInt(h));
