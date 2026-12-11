@@ -95,6 +95,7 @@ button.x{background:none;border:0;color:var(--mute);min-height:36px;padding:4px 
 .rc[data-k]{border-top:5px solid var(--rc);background:color-mix(in srgb,var(--rc) 7%,transparent)}.rc[data-k]>.ok:first-child{color:var(--rc);font-weight:700}.rc[data-k] .rd{color:var(--rc)}
 .room[class*=k-]{border-top-color:var(--rc);color:var(--rc);background:color-mix(in srgb,var(--rc) 16%,transparent)}
 .rc.alert{outline:3px solid var(--red);outline-offset:-1px}.qa{margin:6px 0}.qa b{color:var(--red)}
+.hcb{margin-top:12px;border:1px solid var(--line);border-top:5px solid var(--mute);border-radius:10px;padding:10px 12px}.hcb h3{margin:0 0 2px;font-size:15px}
 .rgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:10px}.rc{border:1px solid var(--line);border-radius:10px;padding:10px 12px}.rd{font-size:18px;font-weight:800;margin:2px 0 4px}.hist{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}.rc select{min-width:0}
 @media(max-width:820px){.rgrid{grid-template-columns:minmax(0,1fr)}}
 .blk.clash{outline:2px solid var(--red);outline-offset:1px;animation:pulse 1.6s ease-in-out infinite}
@@ -189,7 +190,8 @@ body.locked .tabs{display:none}
 <!-- ============ 1. QUÉT ============ -->
 <section class="band" id="v-quet"><div class="wrap">
  <div class="card" id="qalert" role="alert" hidden style="border:2px solid var(--red);margin-bottom:18px"></div>
- <div class="card" style="margin-bottom:18px"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Bác sĩ đang khám</h2><span class="ok">Đang ngồi phòng khám thì không được xếp chụp, OCT, laser; soi đáy mắt vẫn xếp được. Ra trực chỉ được ngồi Phòng khám dịch vụ.</span></div><div class="rgrid" id="rooms"></div></div>
+ <div class="card" style="margin-bottom:18px"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Bác sĩ đang khám</h2><span class="ok">Đang ngồi phòng khám thì không được xếp chụp, OCT, laser; soi đáy mắt vẫn xếp được. Ra trực chỉ được ngồi Phòng khám dịch vụ.</span></div><div class="rgrid" id="rooms"></div>
+  <div class="hcb" id="hcbox"></div></div>
  <div class="two">
   <div class="card">
    <h2>1. Quét tờ chỉ định</h2>
@@ -460,6 +462,9 @@ const offH=(id,date=cur)=>HALF.filter(([h])=>OFF.has(code(id,date,h).c));
 const isOff=(id,date=cur)=>offH(id,date).length===2;
 const offInts=id=>offH(id).map(([h])=>halfInt(h));
 /* Ra trực mà ngồi Phòng khám dịch vụ: vẫn khám đủ định mức, vẫn làm thủ thuật không phải chụp (vd soi đáy mắt) trong giờ ngồi phòng */
+/* Bác sĩ hành chính: không ngồi phòng khám, vẫn chụp/OCT/laser; giờ đánh thuốc thì không xếp ca */
+const HC=()=>Array.isArray(ROOM.hc)?ROOM.hc:[],isHC=id=>HC().some(x=>x.d===id);
+const hcInts=id=>HC().filter(x=>x.d===id&&toM(x.f)!=null&&toM(x.t)>toM(x.f)).map(x=>[toM(x.f),toM(x.t)]);
 const rdvInts=id=>roomSpans(id).filter(x=>x.k==='rdv').map(x=>[x.f,x.t]);
 function minus([a,b],cuts){let segs=[[a,b]];for(const[c,d]of cuts)segs=segs.flatMap(([x,y])=>d<=x||c>=y?[[x,y]]:[...(c>x?[[x,c]]:[]),...(d<y?[[d,y]]:[])]);return segs}
 const offWork=id=>offH(id).flatMap(([h])=>code(id,cur,h).c==='RT'?minus(halfInt(h),rdvInts(id)):[halfInt(h)]);
@@ -493,7 +498,7 @@ function options(e,placed){
  const load={};placed.forEach(r=>{if(r.doc)load[r.doc]=(load[r.doc]||0)+(+r.dur||0)});
  const pat=ints(placed,r=>r.pid===e.pid),out=[];
  for(const d of docs){
-  const bl=[...roomBlock(p,d.id).map(x=>[x.f,x.t]),...ints(placed,r=>r.doc===d.id),...(av(d.id).busy||[]).map(b=>[toM(b.s),toM(b.e)]).filter(b=>b[0]!=null&&b[1]>b[0]),...offWork(d.id),...pat];
+  const bl=[...roomBlock(p,d.id).map(x=>[x.f,x.t]),...ints(placed,r=>r.doc===d.id),...(av(d.id).busy||[]).map(b=>[toM(b.s),toM(b.e)]).filter(b=>b[0]!=null&&b[1]>b[0]),...offWork(d.id),...hcInts(d.id),...pat];
   if(b1!=null&&b2>b1)bl.push([b1,b2]);
   let best=null;
   for(const u of us){
@@ -523,6 +528,7 @@ function check(){
   if(av(d.id).now&&cur===today()){const A=av(d.id),f=toM(A.nowFrom)??0;if(en>f&&s<=nowM()+60)list.push([s<nowM()?'w':'n',`BS ${(A.nowWhy||'đang bận').toLowerCase()} từ ${A.nowFrom||''}, chưa báo xong`.replace(/\s+/g,' ')])}
   for(const b of av(d.id).busy||[]){const bs=toM(b.s),be=toM(b.e);if(bs!=null&&be>bs&&s<be&&en>bs)list.push(['w',`BS bận ${b.why||''} ${b.s}–${b.e}`.replace(/\s+/g,' ')])}
   if(s<dStart(d)||en>dEnd(d))list.push(['n','Ngoài giờ làm']);
+  for(const[x,y]of hcInts(d.id))if(s<y&&en>x)list.push(['w',`BS đánh thuốc ${toT(x)}–${toT(y)}`]);
   if(toM(a.at)!=null&&s<=toM(a.at))list.push(['w','Thực hiện trước giờ chỉ định '+a.at]);
   if(b1!=null&&b2>b1&&s<b2&&en>b1)list.push(['n','Trùng giờ nghỉ trưa']);
   for(let j=i+1;j<rows.length;j++){const b=rows[j],bs=toM(b.start);if(bs==null||!+b.dur)continue;const be=bs+(+b.dur);
@@ -689,10 +695,11 @@ function rTimeline(iss){
   const offs=offH(d.id).map(([hh])=>{const[x,y]=halfInt(hh);return`<div class="bz" style="left:${pc(x)};width:calc(${pc(y)} - ${pc(x)})">${esc(halfTxt(d.id,hh))}</div>`}).join('');
   const bz=(A.busy||[]).map(b=>{const s=toM(b.s),e=toM(b.e);return s!=null&&e>s?`<div class="bz" style="left:${pc(s)};width:calc(${pc(e)} - ${pc(s)})" title="${esc(`${b.why||'Bận'} ${b.s}–${b.e}`)}">${esc(b.why||'Bận')}</div>`:''}).join('');
   const dr=(draft?draft.items.map(it=>it.e):[]).filter(e=>e.doc===d.id&&e.start&&+e.dur).map(e=>{const s=toM(e.start);return`<div class="blk draft ${cls(P(e.pc).cat)}" style="left:${pc(s)};width:calc(${pc(s+(+e.dur))} - ${pc(s)})" title="${esc('Dự kiến: '+e.start+' · '+P(e.pc).name)}">${esc(e.pn||e.pid)}</div>`}).join('');
+  const hcb=hcInts(d.id).map(([s,e])=>`<div class="bz" style="left:${pc(s)};width:calc(${pc(e)} - ${pc(s)})" title="Đánh thuốc ${toT(s)}–${toT(e)}">Đánh thuốc</div>`).join('');
   const nb=A.now?(()=>{const s=toM(A.nowFrom)??dStart(d);return`<div class="bz now-bz" style="left:${pc(s)};right:0">${esc((A.nowWhy||'Đang bận')+' từ '+toT(s))}</div>`})():'';
   const bl=rows.map((e,i)=>{if(e.doc!==d.id||!e.start||!+e.dur)return'';const s=toM(e.start),p=P(e.pc),bad=iss.get(e.id).some(x=>x[0]==='w'&&/Trùng|bận|không được/i.test(x[1]));
    return`<div class="blk ${cls(p.cat)}${bad?' clash':''}" data-i="${i}" style="left:${pc(s)};width:calc(${pc(s+(+e.dur))} - ${pc(s)})" title="${esc(`Dòng ${i+1}: ${e.start}–${toT(s+(+e.dur))} · ${e.pn||e.pid} · ${p.name}${e.mu?' · '+mLabel(e.mu):''}`)}">${esc(e.pn||e.pid)}</div>`}).join('');
-  return`<div class="lane"><div class="nm" title="${esc(dn(d))}">${esc(d.name)}<small class="${w?'r':''}">${esc(w||(d.code?'Mã '+d.code:''))}</small></div><div class="tr">${sh}${rb}${bk}${ticks.map(m=>`<div class="tk" style="left:${pc(m)}"></div>`).join('')}${offs}${bz}${nb}${bl}${dr}${nw}</div></div>`;
+  return`<div class="lane"><div class="nm" title="${esc(dn(d))}">${esc(d.name)}<small class="${w?'r':''}">${esc(w||(d.code?'Mã '+d.code:''))}</small></div><div class="tr">${sh}${rb}${bk}${ticks.map(m=>`<div class="tk" style="left:${pc(m)}"></div>`).join('')}${offs}${bz}${hcb}${nb}${bl}${dr}${nw}</div></div>`;
  }).join('');
  $('#tl').innerHTML=h;
 }
@@ -723,7 +730,7 @@ function rRooms(){
  const tNow=cur===today()?Math.max(nowM(),toM(S().am[0])):toM(S().am[0]);
  $('#rooms').innerHTML=ROOMS.map(([k,n])=>{
   const cd=occ(k,tNow),d=D(cd),sp=segs(k);
-  const opts='<option value="">Chọn bác sĩ…</option>'+CFG.docs.filter(x=>x.on).map(x=>{const bzx=cur===today()?busyNow(x.id,nowM()):null,why=canRoom(x.id,k,tNow)||(bzx?bzx.why+' từ '+bzx.from:''),q=quota(x),other=ROOMS.find(([k2])=>k2!==k&&occ(k2,tNow)===x.id);return`<option value="${esc(x.id)}" ${why||other||x.id===cd?'disabled':''}>${esc(`${x.code?x.code+' · ':''}${x.name} · ${cnt(x.id)}/${q.n} ca${q.t!=='cả ngày'?' ('+q.t+')':''}${why&&!q.t.startsWith(why.toLowerCase())?' · '+why.toLowerCase():''}${other?' · đang ở '+other[1]:''}`)}</option>`}).join('');
+  const opts='<option value="">Chọn bác sĩ…</option>'+CFG.docs.filter(x=>x.on).map(x=>{const bzx=cur===today()?busyNow(x.id,nowM()):null,why=canRoom(x.id,k,tNow)||(isHC(x.id)?'Bác sĩ hành chính':'')||(bzx?bzx.why+' từ '+bzx.from:''),q=quota(x),other=ROOMS.find(([k2])=>k2!==k&&occ(k2,tNow)===x.id);return`<option value="${esc(x.id)}" ${why||other||x.id===cd?'disabled':''}>${esc(`${x.code?x.code+' · ':''}${x.name} · ${cnt(x.id)}/${q.n} ca${q.t!=='cả ngày'?' ('+q.t+')':''}${why&&!q.t.startsWith(why.toLowerCase())?' · '+why.toLowerCase():''}${other?' · đang ở '+other[1]:''}`)}</option>`}).join('');
   const q=d?quota(d):null,c=d?cnt(d.id):0;
   const bad=spans(k).flatMap(x=>HALF.filter(([h])=>{const a=toM(h==='s'?S().am[0]:S().pm[0]),b=toM(h==='s'?S().am[1]:S().pm[1]);return x.f<b&&x.t>a&&canRoom(x.d,k,a)}).map(([h,hn])=>`${D(x.d)?.name||''} ${cName(code(x.d,cur,h).c).toLowerCase()} buổi ${hn}: cần đổi người từ ${h==='s'?S().am[0]:S().pm[0]}`));
   const bz=d&&cur===today()?busyNow(d.id,nowM()):null;
@@ -742,7 +749,17 @@ $('#rooms').onclick=e=>{const b=e.target.closest('button[data-a]');if(!b)return;
  if(b.dataset.a==='leave'){const f=box.querySelector('[data-from]').value||toT(nowM());saveRoom(R=>{R.seg[k]=[...(R.seg[k]||[]).filter(x=>x.f!==f),{d:'',f}].sort(byF)});toast('Phòng trống từ '+f)}
 };
 $('#rooms').onchange=e=>{const id=e.target.dataset.cnt;if(!id)return;const v=Math.max(0,+e.target.value||0);saveRoom(R=>{R.cnt={...(R.cnt||{}),[id]:v}})};
-function rQuet(){rRooms();rDocSel();const iss=check();rStats(iss);rTimeline(iss);rTable(iss);rAlert()}
+function rHC(){if(document.activeElement?.closest?.('#hcbox'))return;const t=nowM();
+ const opts='<option value="">Chọn bác sĩ…</option>'+CFG.docs.filter(x=>x.on).map(x=>{const room=ROOMS.find(([k])=>occ(k,t)===x.id),off=isOff(x.id);return`<option value="${esc(x.id)}" ${room||off?'disabled':''}>${esc(`${x.code?x.code+' · ':''}${x.name}${room?' · đang ở '+room[1]:''}${off?' · nghỉ':''}`)}</option>`}).join('');
+ $('#hcbox').innerHTML=`<h3>Bác sĩ hành chính</h3><p class="ok" style="margin:0 0 8px">Không ngồi phòng khám; vẫn được xếp OCT, chụp màu, laser ngoài giờ đánh thuốc.</p>
+ <div class="hist" style="margin:0 0 8px">${HC().map((x,i)=>`<span class="chip">${esc(D(x.d)?.name||'?')}${x.f&&x.t?' · đánh thuốc '+esc(x.f)+'–'+esc(x.t):''}<button class="x" data-a="hcdel" data-i="${i}" aria-label="Bỏ" style="min-height:24px;padding:0 4px">✕</button></span>`).join('')||'<span class="ok">Chưa có</span>'}</div>
+ <div class="row"><select id="hcd" style="flex:1 1 200px" aria-label="Bác sĩ hành chính">${opts}</select><label>Đánh thuốc từ<input type="time" id="hcf" style="width:120px"></label><label>đến<input type="time" id="hct" style="width:120px"></label><button data-a="hcadd">Thêm</button></div>`}
+$('#hcbox').onclick=e=>{const b=e.target.closest('button[data-a]');if(!b)return;
+ if(b.dataset.a==='hcadd'){const d=$('#hcd').value,f=$('#hcf').value,t=$('#hct').value;if(!d){toast('Chọn bác sĩ trước');return}
+  if((f||t)&&!(f&&t&&toM(t)>toM(f))){toast('Nhập đủ giờ đánh thuốc: đến phải sau từ');return}
+  saveRoom(R=>{R.hc=[...(Array.isArray(R.hc)?R.hc:[]).filter(x=>!(x.d===d&&!x.f)),{d,f,t}]});toast(`${D(d).name}: bác sĩ hành chính${f?' · đánh thuốc '+f+'–'+t:''}`)}
+ if(b.dataset.a==='hcdel')saveRoom(R=>{const a=[...(Array.isArray(R.hc)?R.hc:[])];a.splice(+b.dataset.i,1);R.hc=a})};
+function rQuet(){rHC();rRooms();rDocSel();const iss=check();rStats(iss);rTimeline(iss);rTable(iss);rAlert()}
 let seenAl=null;
 function rAlert(){const box=$('#qalert');if(cur!==today()){box.hidden=true;return}
  const t=nowM(),out=[],keys=[];let nl=0;
